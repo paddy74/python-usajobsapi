@@ -321,3 +321,80 @@ def test_historic_joa_items_respects_initial_token(
 
     assert len(items) == len(payload["data"])
     assert calls[0]["continuation_token"] == "SEED"
+
+
+# test authentication
+# ---
+
+
+@pytest.mark.parametrize(
+    ("auth_user", "auth_key"),
+    [(None, None), ("name@example.com", None), (None, "KEY"), ("", "KEY")],
+)
+def test_search_jobs_requires_credentials(
+    monkeypatch: pytest.MonkeyPatch, auth_user: str | None, auth_key: str | None
+) -> None:
+    """Searching without both credentials fails before any request is sent."""
+
+    client = USAJobsClient(auth_user=auth_user, auth_key=auth_key)
+
+    def fail_request(*_, **__):
+        raise AssertionError("no request should be sent")
+
+    monkeypatch.setattr(client._session, "request", fail_request)
+
+    with pytest.raises(ValueError, match="requires authentication"):
+        client.search_jobs(keyword="engineer")
+
+
+def test_historic_joa_does_not_require_credentials(
+    monkeypatch: pytest.MonkeyPatch, historicjoa_response_payload
+) -> None:
+    """Unauthenticated endpoints send no auth headers and need no credentials."""
+
+    client = USAJobsClient()
+    sent: dict[str, object] = {}
+
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, object]:
+            return historicjoa_response_payload
+
+    def fake_request(method, url, params=None, headers=None, timeout=None):
+        sent["headers"] = headers
+        return FakeResponse()
+
+    monkeypatch.setattr(client._session, "request", fake_request)
+
+    response = client.historic_joa(hiring_agency_codes="NASA")
+
+    assert response.data
+    assert sent["headers"] == {}
+
+
+def test_historic_joa_items_duplicate_token(
+    monkeypatch: pytest.MonkeyPatch,
+    make_historicjoa_response_payload,
+) -> None:
+    """historic_joa_items shares the pages loop, so duplicate tokens also raise."""
+
+    first_response = HistoricJoaEndpoint.Response.model_validate(
+        make_historicjoa_response_payload()
+    )
+    responses = [
+        first_response,
+        HistoricJoaEndpoint.Response.model_validate(
+            make_historicjoa_response_payload(
+                continuation_token=first_response.next_token()
+            )
+        ),
+    ]
+
+    monkeypatch.setattr(
+        USAJobsClient, "historic_joa", lambda self, **_: responses.pop(0)
+    )
+
+    with pytest.raises(RuntimeError, match="duplicate continuation token"):
+        list(USAJobsClient().historic_joa_items())

@@ -192,3 +192,17 @@ def test_params_decode_url_encoded_continuation_token() -> None:
     )
 
     assert params.to_params() == {"continuationToken": "abc+def=="}
+
+
+@pytest.mark.parametrize("value", ["", "U"])
+def test_item_model_tolerates_unexpected_boolean_values(
+    historicjoa_response_payload, value: str
+) -> None:
+    """A blank or unrecognized Y/N value becomes `None` rather than failing the record."""
+
+    payload = dict(historicjoa_response_payload["data"][0])
+    payload["teleworkEligible"] = value
+
+    item = HistoricJoaEndpoint.Item.model_validate(payload)
+
+    assert item.telework_eligible is None

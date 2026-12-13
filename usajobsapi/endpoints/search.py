@@ -5,7 +5,8 @@ The search endpoint wraps the core USAJOBS Job Search API. Enumerations describe
 query values, the nested [`Params`][usajobsapi.endpoints.search.SearchEndpoint.Params] model validates input, and the response graph mirrors
 the payload returned from the API.
 
-- Filter inputs such as [`hiring_path`][usajobsapi.endpoints.search.SearchEndpoint.Params] and [`pay_grade_high`][usajobsapi.endpoints.search.SearchEndpoint.Params] are surfaced in a [search result's `params` field][usajobsapi.endpoints.search.SearchEndpoint.Response] so you can inspect what was sent to USAJOBS.
+- Query parameters are strict: coded filters such as [`hiring_paths`][usajobsapi.endpoints.search.SearchEndpoint.Params] only accept the enabled values of the matching USAJOBS codelist (for example [`HiringPath`][usajobsapi.endpoints.search.HiringPath] and [`TravelPercentage`][usajobsapi.endpoints.search.TravelPercentage]), so invalid queries fail before a request is sent.
+- Responses are lenient: known codes parse to the same enums, while unrecognized codes and blank values are kept as strings or `None` so that one unexpected value never fails a whole response.
 - Each [`JOAItem`][usajobsapi.endpoints.search.SearchEndpoint.JOAItem] contains a [`JOADescriptor`][usajobsapi.endpoints.search.SearchEndpoint.JOADescriptor] with rich metadata (for example, [`PositionRemuneration`][usajobsapi.endpoints.search.SearchEndpoint.PositionRemuneration]) that aligns with the salary filter parameters.
 - [`SearchEndpoint.Response.jobs`][usajobsapi.endpoints.search.SearchEndpoint.Response.jobs] returns the flattened list of [`JOAItem`][usajobsapi.endpoints.search.SearchEndpoint.JOAItem] instances that correspond to the [`items`][usajobsapi.endpoints.search.SearchEndpoint.SearchResult] in the response payload.
 """
@@ -16,16 +17,19 @@ from typing import Annotated, Any
 
 from pydantic import (
     AfterValidator,
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
+    ValidationError,
     ValidationInfo,
+    ValidatorFunctionWrapHandler,
     field_validator,
     model_validator,
 )
 
 from usajobsapi.endpoints._validators import isvalid_pay_grade
-from usajobsapi.utils import _dump_by_alias, _normalize_date
+from usajobsapi.utils import _dump_by_alias, _normalize_date, _normalize_response_bool
 
 # Enums for query-params
 # ---
@@ -86,12 +90,117 @@ class HiringPath(StrEnum):
     PEACE = "peace"
     OVERSEAS = "overseas"
     FED_INTERNAL_SEARCH = "fed-internal-search"
+    FED_INTERNAL_NO_SEARCH = "fed-internal-nosearch"
     GRADUATES = "graduates"
     FED_EXCEPTED = "fed-excepted"
     FED_COMPETITIVE = "fed-competitive"
     FED_TRANSITION = "fed-transition"
     LAND = "land"
     SPECIAL_AUTHORITIES = "special-authorities"
+    NO_PUBLIC = "nopublic"
+
+
+class TravelPercentage(StrEnum):
+    """Travel requirement codes (enabled values from `/api/codelist/travelpercentages`)."""
+
+    NOT_REQUIRED = "0"
+    OCCASIONAL = "1"
+    UP_TO_25_PERCENT = "2"
+    UP_TO_50_PERCENT = "5"
+    UP_TO_75_PERCENT = "7"
+    OVER_75_PERCENT = "8"
+
+
+class PositionScheduleType(StrEnum):
+    """Work schedule codes (enabled values from `/api/codelist/positionscheduletypes`)."""
+
+    FULL_TIME = "1"
+    PART_TIME = "2"
+    SHIFT_WORK = "3"
+    INTERMITTENT = "4"
+    JOB_SHARING = "5"
+    MULTIPLE_SCHEDULES = "6"
+
+
+class SecurityClearance(StrEnum):
+    """Security clearance codes (enabled values from `/api/codelist/securityclearances`)."""
+
+    NOT_REQUIRED = "0"
+    CONFIDENTIAL = "1"
+    SECRET = "2"
+    TOP_SECRET = "3"
+    SENSITIVE_COMPARTMENTED_INFORMATION = "4"
+    Q_ACCESS_AUTHORIZATION = "5"
+    L_ACCESS_AUTHORIZATION = "7"
+    OTHER = "8"
+
+
+class PositionOfferingTypeCode(StrEnum):
+    """Appointment type codes (enabled values from `/api/codelist/positionofferingtypes`)."""
+
+    PERMANENT = "15317"
+    TEMPORARY = "15318"
+    TERM = "15319"
+    DETAIL = "15320"
+    TEMPORARY_PROMOTION = "15321"
+    SEASONAL = "15322"
+    SUMMER = "15323"
+    RECENT_GRADUATES = "15326"
+    MULTIPLE = "15327"
+    INTERNSHIPS = "15328"
+    INTERMITTENT = "15522"
+    ICTAP_ONLY = "15667"
+    AGENCY_EMPLOYEES_ONLY = "15668"
+    TELEWORK = "15669"
+
+
+class RateIntervalCode(StrEnum):
+    """Pay rate interval codes (values from `/api/codelist/remunerationrateintervalcodes`)."""
+
+    BI_WEEKLY = "BW"
+    FEE_BASIS = "FB"
+    PER_YEAR = "PA"
+    PER_DAY = "PD"
+    PER_HOUR = "PH"
+    PER_MONTH = "PM"
+    PIECE_WORK = "PW"
+    STUDENT_STIPEND_PAID = "ST"
+    SCHOOL_YEAR = "SY"
+    WITHOUT_COMPENSATION = "WC"
+
+
+class MissionCriticalTag(StrEnum):
+    """Mission critical occupation codes (enabled values from `/api/codelist/missioncriticalcodes`)."""
+
+    CYBER_SECURITY = "01"
+    DATA_SCIENTIST = "02"
+    ECONOMIST = "03"
+    PRIVACY = "04"
+    PROGRAM_PROJECT_MANAGEMENT = "05"
+    GRANTS_MANAGEMENT = "06"
+    STEM = "07"
+    INTELLIGENCE = "08"
+
+
+# Lenient response types: known codes parse to enum members, unrecognized codes stay plain strings
+# ---
+
+_HiringPathOrStr = Annotated[HiringPath | str, Field(union_mode="left_to_right")]
+_TravelPercentageOrStr = Annotated[
+    TravelPercentage | str, Field(union_mode="left_to_right")
+]
+_PositionScheduleTypeOrStr = Annotated[
+    PositionScheduleType | str, Field(union_mode="left_to_right")
+]
+_PositionOfferingTypeCodeOrStr = Annotated[
+    PositionOfferingTypeCode | str, Field(union_mode="left_to_right")
+]
+_RateIntervalCodeOrStr = Annotated[
+    RateIntervalCode | str, Field(union_mode="left_to_right")
+]
+_MissionCriticalTagOrStr = Annotated[
+    MissionCriticalTag | str, Field(union_mode="left_to_right")
+]
 
 
 # Endpoint declaration
@@ -188,13 +297,13 @@ class SearchEndpoint(BaseModel):
             description="Issues a search to find hits with the job category series specified.",
             examples=["https://data.usajobs.gov/api/Search?JobCategoryCode=0830"],
         )
-        position_schedule_type_codes: list[int] = Field(
+        position_schedule_type_codes: list[PositionScheduleType] = Field(
             default_factory=list,
             alias="PositionScheduleTypeCode",
             description="Issues a search to find hits for jobs matching the specified job schedule. This field is also known as work schedule.",
             examples=["https://data.usajobs.gov/api/Search?PositionSchedule=4"],
         )
-        position_offering_type_codes: list[int] = Field(
+        position_offering_type_codes: list[PositionOfferingTypeCode] = Field(
             default_factory=list,
             alias="PositionOfferingTypeCode",
             description="Issues a search to find jobs within the specified type. This field is also known as Work Type.",
@@ -217,7 +326,7 @@ class SearchEndpoint(BaseModel):
             ],
         )
 
-        travel_percentage: list[Annotated[int, Field(ge=0, le=8)]] = Field(
+        travel_percentage: list[TravelPercentage] = Field(
             default_factory=list,
             alias="TravelPercentage",
             description="Issues a search to find hits for jobs matching the specified travel level.",
@@ -231,7 +340,7 @@ class SearchEndpoint(BaseModel):
             alias="RelocationIndicator",
             description="Issues a search to find hits for jobs matching the relocation filter.",
         )
-        security_clearance_required: list[Annotated[int, Field(ge=0, le=8)]] = Field(
+        security_clearance_required: list[SecurityClearance] = Field(
             default_factory=list,
             alias="SecurityClearanceRequired",
             description="Issues a search to find hits for jobs matching the specified security clearance.",
@@ -343,12 +452,12 @@ class SearchEndpoint(BaseModel):
             examples=["https://data.usajobs.gov/api/Search?HiringPath=public"],
         )
 
-        mission_critical_tags: list[str] = Field(
+        mission_critical_tags: list[_MissionCriticalTagOrStr] = Field(
             default_factory=list,
             alias="MissionCriticalTags",
-            description="Issues a search that will find hits for mission critical tags that match the grouping specified.",
+            description="Issues a search that will find hits for mission critical tags that match the grouping specified. Use `MissionCriticalTag` codes (e.g. `07` for STEM) or agency-defined tags (e.g. `NatSec`); tag names such as `STEM` do not match.",
             examples=[
-                "https://data.usajobs.gov/api/Search?MissionCriticalTags=STEM&Fields=full"
+                "https://data.usajobs.gov/api/Search?MissionCriticalTags=07&Fields=full"
             ],
         )
 
@@ -371,6 +480,24 @@ class SearchEndpoint(BaseModel):
             if self.radius is not None and not self.location_names:
                 raise ValueError("Radius requires at least one LocationName.")
             return self
+
+        @field_validator(
+            "position_schedule_type_codes",
+            "position_offering_type_codes",
+            "travel_percentage",
+            "security_clearance_required",
+            mode="before",
+        )
+        @classmethod
+        def _int_codes_to_str(cls, value: Any) -> Any:
+            """Accept integer codes (e.g. `1`) for the string-valued code enums."""
+
+            if isinstance(value, list):
+                return [
+                    str(v) if isinstance(v, int) and not isinstance(v, bool) else v
+                    for v in value
+                ]
+            return value
 
         @field_validator("remuneration_max")
         @classmethod
@@ -405,13 +532,13 @@ class SearchEndpoint(BaseModel):
     class PositionSchedule(BaseModel):
         """Represents the work schedule for the position."""
 
-        code: str | None = Field(default=None, alias="Code")
+        code: _PositionScheduleTypeOrStr | None = Field(default=None, alias="Code")
         name: str | None = Field(default=None, alias="Name")
 
     class PositionOfferingType(BaseModel):
         """Represents the appointment type (e.g. permanent, term)."""
 
-        code: str | None = Field(default=None, alias="Code")
+        code: _PositionOfferingTypeCodeOrStr | None = Field(default=None, alias="Code")
         name: str | None = Field(default=None, alias="Name")
 
     class PositionRemuneration(BaseModel):
@@ -419,7 +546,9 @@ class SearchEndpoint(BaseModel):
 
         minimum: float | None = Field(default=None, alias="MinimumRange")
         maximum: float | None = Field(default=None, alias="MaximumRange")
-        rate_interval_code: str | None = Field(default=None, alias="RateIntervalCode")
+        rate_interval_code: _RateIntervalCodeOrStr | None = Field(
+            default=None, alias="RateIntervalCode"
+        )
         description: str | None = Field(default=None, alias="Description")
 
         @field_validator("minimum", "maximum", mode="before")
@@ -569,6 +698,180 @@ class SearchEndpoint(BaseModel):
             description="Organization codes separated by a slash (/).",
         )
 
+        adjudication_types: list[str] = Field(
+            default_factory=list,
+            alias="AdjudicationType",
+            description="Types of background adjudication required (e.g. Suitability/Fitness, National security).",
+        )
+        agency_contact_email: str | None = Field(
+            default=None,
+            alias="AgencyContactEmail",
+            description="Email address of the agency contact.",
+        )
+        agency_contact_phone: str | None = Field(
+            default=None,
+            alias="AgencyContactPhone",
+            description="Phone number of the agency contact.",
+        )
+        agency_contact_website: str | None = Field(
+            default=None,
+            alias="AgencyContactWebsite",
+            description="Website of the agency contact.",
+        )
+        agency_marketing_statement: str | None = Field(
+            default=None,
+            alias="AgencyMarketingStatement",
+            description="Agency description and marketing statement.",
+        )
+        announcement_closing_type: str | None = Field(
+            default=None,
+            alias="AnnouncementClosingType",
+            description="Code for how the announcement closes.",
+        )
+        announcement_closing_type_option: str | None = Field(
+            default=None,
+            alias="AnnouncementClosingTypeOption",
+            description="Option value for the announcement closing type (e.g. an applicant cap).",
+        )
+        apply_online_url: str | None = Field(
+            default=None,
+            alias="ApplyOnlineUrl",
+            description="URL of the online application.",
+        )
+        bargaining_unit_status: bool | None = Field(
+            default=None,
+            alias="BargainingUnitStatus",
+            description="Whether the position is in a bargaining unit.",
+        )
+        bargaining_unit_status_text: str | None = Field(
+            default=None,
+            alias="BargainingUnitStatusAdditionalText",
+            description="Additional bargaining unit details.",
+        )
+        benefits_display_default_text: bool | None = Field(
+            default=None,
+            alias="BenefitsDisplayDefaultText",
+            description="Whether the default benefits text is displayed.",
+        )
+        commute_distance: str | None = Field(
+            default=None,
+            alias="CommuteDistance",
+            description="Commuting distance for the position.",
+        )
+        detail_status_url: str | None = Field(
+            default=None,
+            alias="DetailStatusUrl",
+            description="URL to check application status.",
+        )
+        drug_test_required: bool | None = Field(
+            default=None,
+            alias="DrugTestRequired",
+            description="Whether a drug test is required.",
+        )
+        financial_disclosure: bool | None = Field(
+            default=None,
+            alias="FinancialDisclosure",
+            description="Whether a financial disclosure is required.",
+        )
+        financial_disclosure_text: str | None = Field(
+            default=None,
+            alias="FinancialDisclosureAdditionalText",
+            description="Additional financial disclosure details.",
+        )
+        hiring_paths: list[_HiringPathOrStr] = Field(
+            default_factory=list,
+            alias="HiringPath",
+            description="Hiring path codes. Known codes are `HiringPath` members; unrecognized codes are kept as plain strings.",
+        )
+        hiring_paths_display: list[str] = Field(
+            default_factory=list,
+            alias="HiringPathDisplay",
+            description="Display names of the hiring paths.",
+        )
+        mission_critical_tags: list[_MissionCriticalTagOrStr] = Field(
+            default_factory=list,
+            alias="MCOTags",
+            description="Mission critical occupation tags. Known codes are `MissionCriticalTag` members; other tags are kept as plain strings.",
+        )
+        preview_questionnaire_url: str | None = Field(
+            default=None,
+            alias="PreviewQuestionnaireurl",
+            description="URL to preview the assessment questionnaire.",
+        )
+        promotion_potential: str | None = Field(
+            default=None,
+            alias="PromotionPotential",
+            description="Highest grade the position can be promoted to.",
+        )
+        promotion_potential_text: str | None = Field(
+            default=None,
+            alias="PromotionPotentialAdditionalText",
+            description="Additional promotion potential details.",
+        )
+        relocation: bool | None = Field(
+            default=None,
+            alias="Relocation",
+            description="Whether relocation expenses are reimbursed.",
+        )
+        remote_indicator: bool | None = Field(
+            default=None,
+            alias="RemoteIndicator",
+            description="Whether the position is remote.",
+        )
+        second_announcement_control_number: str | None = Field(
+            default=None,
+            alias="SecondAnnouncementUrl",
+            description="Control number of a related second announcement.",
+        )
+        security_clearance: str | None = Field(
+            default=None,
+            alias="SecurityClearance",
+            description="Security clearance required for the position.",
+        )
+        service_type: str | None = Field(
+            default=None,
+            alias="ServiceType",
+            description="Service type code (e.g. competitive, excepted).",
+        )
+        telework_eligible: bool | None = Field(
+            default=None,
+            alias="TeleworkEligible",
+            description="Whether the position is telework eligible.",
+        )
+        total_openings: str | None = Field(
+            default=None,
+            alias="TotalOpenings",
+            description="Number of openings (a number, or a word such as Few or Many).",
+        )
+        travel_code: _TravelPercentageOrStr | None = Field(
+            default=None,
+            alias="TravelCode",
+            description="Travel requirement code (see the TravelPercentage parameter).",
+        )
+        within_area: bool | None = Field(
+            default=None,
+            alias="WithinArea",
+            description="Whether the position is limited to applicants within the area.",
+        )
+        position_sensitivity: str | None = Field(
+            default=None,
+            # The live API misspells this key as `PositionSensitivitiy`
+            validation_alias=AliasChoices(
+                "PositionSensitivitiy", "PositionSensitivity"
+            ),
+            serialization_alias="PositionSensitivity",
+            description="Position sensitivity and risk level.",
+        )
+
+        @field_validator(
+            "drug_test_required", "relocation", "within_area", mode="before"
+        )
+        @classmethod
+        def _normalize_str_bool(cls, value: None | bool | str) -> bool | None:
+            """Coerce the API's `"True"`/`"False"` strings to `bool`; blank or unrecognized values become `None`."""
+
+            return _normalize_response_bool(value)
+
     class UserArea(BaseModel):
         """Wrapper for additional USAJOBS metadata."""
 
@@ -680,6 +983,22 @@ class SearchEndpoint(BaseModel):
             description="Provides quick summary of job opportunity.",
         )
 
+        announcement_closing_type: str | None = Field(
+            default=None,
+            alias="AnnouncementClosingType",
+            description="Code for how the announcement closes.",
+        )
+        announcement_closing_type_option: str | None = Field(
+            default=None,
+            alias="AnnouncementClosingTypeOption",
+            description="Option value for the announcement closing type (e.g. an applicant cap).",
+        )
+        sub_agency: str | None = Field(
+            default=None,
+            alias="SubAgency",
+            description="Name of the sub-agency offering the position.",
+        )
+
         user_area: SearchEndpoint.UserArea | None = Field(
             default=None, alias="UserArea"
         )
@@ -715,6 +1034,33 @@ class SearchEndpoint(BaseModel):
         details: SearchEndpoint.JOADescriptor = Field(alias="MatchedObjectDescriptor")
         rank: float | None = Field(default=None, alias="RelevanceRank")
 
+    class Refinement(BaseModel):
+        """A single facet value with its result count."""
+
+        name: str | None = Field(default=None, alias="RefinementName")
+        count: int | None = Field(default=None, alias="RefinementCount")
+        token: str | None = Field(default=None, alias="RefinementToken")
+        value: str | None = Field(default=None, alias="RefinementValue")
+
+    class SearchResultUserArea(BaseModel):
+        """Search-level metadata stored under SearchResult.UserArea."""
+
+        number_of_pages: int | None = Field(
+            default=None,
+            alias="NumberOfPages",
+            description="Number of result pages for the search.",
+        )
+        is_radial_search: bool | None = Field(
+            default=None,
+            alias="IsRadialSearch",
+            description="Was a radial search performed.",
+        )
+        refiners: dict[str, list[SearchEndpoint.Refinement]] = Field(
+            default_factory=dict,
+            alias="Refiners",
+            description="Facet counts keyed by refiner name (e.g. Organization, SalaryBucket).",
+        )
+
     class SearchResult(BaseModel):
         """Model of paginated search results."""
 
@@ -733,6 +1079,11 @@ class SearchEndpoint(BaseModel):
             alias="SearchResultItems",
             description="Array of job opportunity announcement objects that matched search criteria.",
         )
+        user_area: SearchEndpoint.SearchResultUserArea | None = Field(
+            default=None,
+            alias="UserArea",
+            description="Search-level metadata such as page count and refiners.",
+        )
 
     class Response(BaseModel):
         """Declarative definition of the endpoint's response object."""
@@ -743,8 +1094,20 @@ class SearchEndpoint(BaseModel):
         params: SearchEndpoint.Params | None = Field(
             default=None,
             alias="SearchParameters",
-            description="Query parameters used in search request.",
+            description="Query parameters echoed by the API, or `None` if the echo cannot be parsed.",
         )
+
+        @field_validator("params", mode="wrap")
+        @classmethod
+        def _lenient_params(
+            cls, value: Any, handler: ValidatorFunctionWrapHandler
+        ) -> SearchEndpoint.Params | None:
+            """Parse the echoed parameters without letting an unexpected echo fail the whole response."""
+
+            try:
+                return handler(value)
+            except ValidationError:
+                return None
 
         # Results are wrapped under SearchResult
         search_result: SearchEndpoint.SearchResult | None = Field(

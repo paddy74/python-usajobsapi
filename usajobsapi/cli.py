@@ -10,6 +10,7 @@ import sys
 from enum import StrEnum
 from typing import Any
 
+import requests
 from pydantic import BaseModel
 
 from usajobsapi._version import __title__ as pkg_title
@@ -106,6 +107,10 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    """Run the CLI: parse arguments, query the selected endpoint and print the JSON response.
+
+    Exits with status 1 and an error message (no traceback) on stderr when the request cannot be made or fails.
+    """
     if "--version" in sys.argv:
         print(pkg_version)
         sys.exit(0)
@@ -125,12 +130,17 @@ def main() -> None:
         sys.exit(0)
 
     resp: BaseModel | None = None
-    if action == ACTIONS.TEXT:
-        resp = client.announcement_text(**args.data)
-    elif action == ACTIONS.SEARCH:
-        resp = client.search_jobs(**args.data)
-    elif action == ACTIONS.HISTORIC:
-        resp = client.historic_joa(**args.data)
+    try:
+        if action == ACTIONS.TEXT:
+            resp = client.announcement_text(**args.data)
+        elif action == ACTIONS.SEARCH:
+            resp = client.search_jobs(**args.data)
+        elif action == ACTIONS.HISTORIC:
+            resp = client.historic_joa(**args.data)
+    except (ValueError, NotImplementedError, requests.RequestException) as exc:
+        # ValueError covers invalid parameters (pydantic) and missing credentials
+        print(f"{pkg_title}: error: {exc}", file=sys.stderr)
+        sys.exit(1)
 
     if not resp:
         sys.exit(1)

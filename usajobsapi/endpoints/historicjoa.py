@@ -13,7 +13,7 @@ from urllib.parse import unquote
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
-from usajobsapi.utils import _dump_by_alias, _normalize_date, _normalize_yn_bool
+from usajobsapi.utils import _dump_by_alias, _normalize_date, _normalize_response_bool
 
 
 class HistoricJoaEndpoint(BaseModel):
@@ -25,7 +25,10 @@ class HistoricJoaEndpoint(BaseModel):
     PATH: str = "/api/historicjoa"
 
     class Params(BaseModel):
-        """Declarative definition of the endpoint's query parameters."""
+        """Declarative definition of the endpoint's query parameters.
+
+        Each filter accepts a single value; the API rejects delimited or repeated values with HTTP 400.
+        """
 
         model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
@@ -205,9 +208,9 @@ class HistoricJoaEndpoint(BaseModel):
         )
         @classmethod
         def _normalize_yn_boolean(cls, value: None | bool | str) -> bool | None:
-            """Coerce bool-like outputs to `bool`."""
+            """Coerce `"Y"`/`"N"` outputs to `bool`; blank or unrecognized values become `None`."""
 
-            return _normalize_yn_bool(value)
+            return _normalize_response_bool(value)
 
     class PagingMeta(BaseModel):
         """Pagination metadata returned alongside Historic JOA results."""

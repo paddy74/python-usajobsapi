@@ -32,17 +32,11 @@ class USAJobsClient:
     ) -> None:
         """
         :param url: The URL of the USAJOBS REST API server, defaults to "https://data.usajobs.gov"
-        :type url: str | None, optional
         :param ssl_verify: Whether SSL certificates should be validated, defaults to True
-        :type ssl_verify: bool, optional
         :param timeout: Timeout to use for requests to the USA JOBS REST API, defaults to 60s
-        :type timeout: float | None, optional
         :param auth_user: Email address associated with the API key, defaults to None
-        :type auth_user: str | None, optional
         :param auth_key: API key used for the Job Search API, defaults to None
-        :type auth_key: str | None, optional
         :param session: Session to reuse for HTTP connections, defaults to None
-        :type session: requests.Session | None, optional
         """
         self._url = url
 
@@ -88,9 +82,17 @@ class USAJobsClient:
         :type params: dict[str, str]
         :param add_auth: If true, includes the stored authentication headers with the request, defaults to False
         :type add_auth: bool, optional
+        :raises ValueError: If `add_auth` is set but `auth_user` or `auth_key` was not provided.
         :return: Request response
         :rtype: requests.Response
         """
+        if add_auth and not (
+            self.headers.get("User-Agent") and self.headers.get("Authorization-Key")
+        ):
+            raise ValueError(
+                "This endpoint requires authentication: provide both auth_user (the email registered with USAJOBS) and auth_key (your API key)."
+            )
+
         url = self._build_url(path)
         headers = self.headers if add_auth else {}
 
@@ -259,30 +261,5 @@ class USAJobsClient:
         :yield: The response item.
         :rtype: Iterator[HistoricJoaEndpoint.Item]
         """
-        token = kwargs.pop("continuationToken", kwargs.pop("continuation_token", None))
-
-        seen_tokens: set[str] = set()
-        if token:
-            seen_tokens.add(token)
-
-        while True:
-            call_kwargs = kwargs
-            if token:
-                call_kwargs["continuation_token"] = token
-
-            resp = self.historic_joa(**call_kwargs)
-
+        for resp in self.historic_joa_pages(**kwargs):
             yield from resp.data
-
-            next_token = resp.next_token()
-            # Handle duplicate tokens
-            if next_token and next_token in seen_tokens:
-                raise RuntimeError(
-                    f"Historic JOA pagination returned duplicate continuation token '{next_token}'"
-                )
-
-            if not next_token:
-                break
-
-            seen_tokens.add(next_token)
-            token = next_token

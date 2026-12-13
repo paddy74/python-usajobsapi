@@ -10,11 +10,3 @@ def isvalid_pay_grade(value: str | None) -> str | None:
     if value.isdigit() and _is_inrange(int(value), 1, 15):
         return f"{int(value):02d}"
     raise ValueError(f"{value} must be a GS pay grade (01-15)")
-
-
-def isvalid_pos_sensitivity(value: list[int]):
-    if all(_is_inrange(x, 1, 7) for x in value):
-        return value
-    raise ValueError(
-        "Acceptable values for Position Sensitivity and Risk parameter are 1 through 7."
-    )
