@@ -1,11 +1,14 @@
+"""Reusable validators for endpoint query parameters."""
+
 from usajobsapi.utils import _is_inrange
 
 
-def isvalid_pay_grade(value: str):
-    if value in ("01", "02", "03", "04", "05", "06", "07", "08", "09", "10"):
-        return value
-    if value in ("1", "2", "3", "4", "5", "6", "7", "8", "9"):
-        return f"0{value}"
+def isvalid_pay_grade(value: str | None) -> str | None:
+    """Validate a GS pay grade and normalize it to two digits (e.g. `"7"` -> `"07"`)."""
+    if value is None:
+        return None
+    if value.isdigit() and _is_inrange(int(value), 1, 15):
+        return f"{int(value):02d}"
     raise ValueError(f"{value} must be a GS pay grade (01-15)")
 
 

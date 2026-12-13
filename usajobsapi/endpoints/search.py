@@ -217,7 +217,7 @@ class SearchEndpoint(BaseModel):
             ],
         )
 
-        travel_percentage: list[int] = Field(
+        travel_percentage: list[Annotated[int, Field(ge=0, le=8)]] = Field(
             default_factory=list,
             alias="TravelPercentage",
             description="Issues a search to find hits for jobs matching the specified travel level.",
@@ -225,23 +225,19 @@ class SearchEndpoint(BaseModel):
                 "https://data.usajobs.gov/api/Search?TravelPercentage=0",
                 "https://data.usajobs.gov/api/Search?TravelPercentage=7",
             ],
-            ge=0,
-            le=8,
         )
         relocation: bool | None = Field(
             None,
             alias="RelocationIndicator",
             description="Issues a search to find hits for jobs matching the relocation filter.",
         )
-        security_clearance_required: list[int] = Field(
+        security_clearance_required: list[Annotated[int, Field(ge=0, le=8)]] = Field(
             default_factory=list,
             alias="SecurityClearanceRequired",
             description="Issues a search to find hits for jobs matching the specified security clearance.",
             examples=[
                 "https://data.usajobs.gov/api/Search?SecurityClearanceRequired=1"
             ],
-            ge=0,
-            le=8,
         )
 
         supervisory_status: str | None = Field(
@@ -356,13 +352,11 @@ class SearchEndpoint(BaseModel):
             ],
         )
 
-        position_sensitivity: list[int] = Field(
+        position_sensitivity: list[Annotated[int, Field(ge=1, le=7)]] = Field(
             default_factory=list,
             alias="PositionSensitivity",
             description="Issues a search that will find hits for jobs matching the position sensitivity and risk specified.",
             examples=["https://data.usajobs.gov/api/Search?PositionSensitivity=1"],
-            ge=1,
-            le=7,
         )
 
         remote_indicator: bool | None = Field(
@@ -523,8 +517,8 @@ class SearchEndpoint(BaseModel):
         )
         benefits: str | None = Field(
             default=None,
-            alias="Benefits being offered as part of the job opportunity.",
-            description="BenefitsBenefits",
+            alias="Benefits",
+            description="Benefits being offered as part of the job opportunity.",
         )
         benefits_url: str | None = Field(
             default=None,

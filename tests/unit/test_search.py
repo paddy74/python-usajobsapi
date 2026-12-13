@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from usajobsapi.endpoints.search import SearchEndpoint
 
@@ -30,6 +31,64 @@ class TestSearchEndpointParams:
             SearchEndpoint.Params.model_validate(
                 {"remuneration_min": 100, "remuneration_max": 50}
             )
+
+    @pytest.mark.parametrize(
+        ("field", "alias", "values", "expected"),
+        [
+            ("travel_percentage", "TravelPercentage", [0, 8], "0;8"),
+            ("security_clearance_required", "SecurityClearanceRequired", [1, 3], "1;3"),
+            ("position_sensitivity", "PositionSensitivity", [1, 7], "1;7"),
+        ],
+    )
+    def test_bounded_int_list_params_serialize(self, field, alias, values, expected):
+        """Bounded integer list filters accept in-range values and join them with ';'."""
+
+        assert SearchEndpoint.Params.model_validate({field: values}).to_params() == {
+            alias: expected
+        }
+
+    @pytest.mark.parametrize(
+        ("field", "values"),
+        [
+            ("travel_percentage", [9]),
+            ("security_clearance_required", [-1]),
+            ("position_sensitivity", [0]),
+            ("position_sensitivity", [8]),
+        ],
+    )
+    def test_bounded_int_list_params_reject_out_of_range(self, field, values):
+        """Out-of-range list items raise a validation error."""
+
+        with pytest.raises(ValidationError):
+            SearchEndpoint.Params.model_validate({field: values})
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("1", "01"),
+            ("7", "07"),
+            ("09", "09"),
+            ("10", "10"),
+            ("15", "15"),
+            (None, None),
+        ],
+    )
+    def test_pay_grade_accepts_gs_grades(self, value, expected):
+        """Pay grades 1-15 are accepted and zero-padded to two digits."""
+
+        params = SearchEndpoint.Params.model_validate(
+            {"pay_grade_low": value, "pay_grade_high": value}
+        )
+
+        assert params.pay_grade_low == expected
+        assert params.pay_grade_high == expected
+
+    @pytest.mark.parametrize("value", ["0", "00", "16", "GS-12", "", "1.5"])
+    def test_pay_grade_rejects_invalid_values(self, value):
+        """Values outside GS grades 01-15 are rejected."""
+
+        with pytest.raises(ValidationError):
+            SearchEndpoint.Params.model_validate({"pay_grade_high": value})
 
 
 class TestSearchEndpointResponses:
@@ -95,3 +154,10 @@ class TestSearchEndpointResponses:
         jobs = resp.jobs()
         assert len(jobs) == 3
         assert jobs[0].id == 1
+
+    def test_user_area_details_parses_benefits(self):
+        """The Benefits field is read from its `Benefits` key."""
+
+        details = SearchEndpoint.UserAreaDetails.model_validate({"Benefits": "Health"})
+
+        assert details.benefits == "Health"
