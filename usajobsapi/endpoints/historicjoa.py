@@ -164,13 +164,13 @@ class HistoricJoaEndpoint(BaseModel):
         position_opening_status: str | None = Field(
             default=None, alias="positionOpeningStatus"
         )
-        hiring_paths: list["HistoricJoaEndpoint.Item.HiringPath"] = Field(
+        hiring_paths: list[HistoricJoaEndpoint.Item.HiringPath] = Field(
             default_factory=list, alias="hiringPaths"
         )
-        job_categories: list["HistoricJoaEndpoint.Item.JobCategory"] = Field(
+        job_categories: list[HistoricJoaEndpoint.Item.JobCategory] = Field(
             default_factory=list, alias="jobCategories"
         )
-        position_locations: list["HistoricJoaEndpoint.Item.PositionLocation"] = Field(
+        position_locations: list[HistoricJoaEndpoint.Item.PositionLocation] = Field(
             default_factory=list, alias="positionLocations"
         )
 
@@ -199,14 +199,14 @@ class HistoricJoaEndpoint(BaseModel):
     class Paging(BaseModel):
         """Container for pagination metadata and optional navigation links."""
 
-        metadata: "HistoricJoaEndpoint.PagingMeta"
+        metadata: HistoricJoaEndpoint.PagingMeta
         next: str | None = None
 
     class Response(BaseModel):
         """Declarative definition of the endpoint's response object."""
 
-        paging: "HistoricJoaEndpoint.Paging | None" = None
-        data: list["HistoricJoaEndpoint.Item"] = Field(default_factory=list)
+        paging: HistoricJoaEndpoint.Paging | None = None
+        data: list[HistoricJoaEndpoint.Item] = Field(default_factory=list)
 
         def next_token(self) -> str | None:
             """Return the continuation token for requesting the next page."""

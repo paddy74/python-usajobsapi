@@ -469,7 +469,7 @@ class SearchEndpoint(BaseModel):
                 return None
             try:
                 return float(value)
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 return None
 
     class WhoMayApplyInfo(BaseModel):
