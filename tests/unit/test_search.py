@@ -1,6 +1,16 @@
 import pytest
+from pydantic import ValidationError
 
-from usajobsapi.endpoints.search import SearchEndpoint
+from usajobsapi.endpoints.search import (
+    HiringPath,
+    MissionCriticalTag,
+    PositionOfferingTypeCode,
+    PositionScheduleType,
+    RateIntervalCode,
+    SearchEndpoint,
+    SecurityClearance,
+    TravelPercentage,
+)
 
 
 class TestSearchEndpointParams:
@@ -30,6 +40,109 @@ class TestSearchEndpointParams:
             SearchEndpoint.Params.model_validate(
                 {"remuneration_min": 100, "remuneration_max": 50}
             )
+
+    @pytest.mark.parametrize(
+        ("field", "alias", "values", "expected"),
+        [
+            ("travel_percentage", "TravelPercentage", [0, 8], "0;8"),
+            (
+                "travel_percentage",
+                "TravelPercentage",
+                ["2", TravelPercentage.OCCASIONAL],
+                "2;1",
+            ),
+            ("security_clearance_required", "SecurityClearanceRequired", [1, 3], "1;3"),
+            (
+                "security_clearance_required",
+                "SecurityClearanceRequired",
+                [SecurityClearance.SECRET],
+                "2",
+            ),
+            (
+                "position_schedule_type_codes",
+                "PositionScheduleTypeCode",
+                [1, "6"],
+                "1;6",
+            ),
+            (
+                "position_offering_type_codes",
+                "PositionOfferingTypeCode",
+                [15317, "15669", PositionOfferingTypeCode.TERM],
+                "15317;15669;15319",
+            ),
+            (
+                "hiring_paths",
+                "HiringPath",
+                ["fed-internal-nosearch", HiringPath.NO_PUBLIC],
+                "fed-internal-nosearch;nopublic",
+            ),
+            (
+                "mission_critical_tags",
+                "MissionCriticalTags",
+                [MissionCriticalTag.STEM, "08", "NatSec"],
+                "07;08;NatSec",
+            ),
+            ("position_sensitivity", "PositionSensitivity", [1, 7], "1;7"),
+        ],
+    )
+    def test_bounded_int_list_params_serialize(self, field, alias, values, expected):
+        """Coded list filters accept ints, strings or enum members and join them with ';'."""
+
+        assert SearchEndpoint.Params.model_validate({field: values}).to_params() == {
+            alias: expected
+        }
+
+    @pytest.mark.parametrize(
+        ("field", "values"),
+        [
+            ("travel_percentage", [9]),
+            ("travel_percentage", [3]),
+            ("travel_percentage", [4]),
+            ("security_clearance_required", [-1]),
+            ("security_clearance_required", [6]),
+            ("security_clearance_required", [9]),
+            ("position_schedule_type_codes", [0]),
+            ("position_schedule_type_codes", [True]),
+            ("position_offering_type_codes", [15324]),
+            ("position_offering_type_codes", [1]),
+            ("hiring_paths", ["fed"]),
+            ("position_sensitivity", [0]),
+            ("position_sensitivity", [8]),
+        ],
+    )
+    def test_bounded_int_list_params_reject_out_of_range(self, field, values):
+        """Unknown, disabled or out-of-range codes raise a validation error."""
+
+        with pytest.raises(ValidationError):
+            SearchEndpoint.Params.model_validate({field: values})
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("1", "01"),
+            ("7", "07"),
+            ("09", "09"),
+            ("10", "10"),
+            ("15", "15"),
+            (None, None),
+        ],
+    )
+    def test_pay_grade_accepts_gs_grades(self, value, expected):
+        """Pay grades 1-15 are accepted and zero-padded to two digits."""
+
+        params = SearchEndpoint.Params.model_validate(
+            {"pay_grade_low": value, "pay_grade_high": value}
+        )
+
+        assert params.pay_grade_low == expected
+        assert params.pay_grade_high == expected
+
+    @pytest.mark.parametrize("value", ["0", "00", "16", "GS-12", "", "1.5"])
+    def test_pay_grade_rejects_invalid_values(self, value):
+        """Values outside GS grades 01-15 are rejected."""
+
+        with pytest.raises(ValidationError):
+            SearchEndpoint.Params.model_validate({"pay_grade_high": value})
 
 
 class TestSearchEndpointResponses:
@@ -95,3 +208,186 @@ class TestSearchEndpointResponses:
         jobs = resp.jobs()
         assert len(jobs) == 3
         assert jobs[0].id == 1
+
+    def test_user_area_details_parses_benefits(self):
+        """The Benefits field is read from its `Benefits` key."""
+
+        details = SearchEndpoint.UserAreaDetails.model_validate({"Benefits": "Health"})
+
+        assert details.benefits == "Health"
+
+    def test_user_area_details_parses_extended_fields(self):
+        """Fields returned by the live API, including string booleans and misspelled keys, are parsed."""
+
+        details = SearchEndpoint.UserAreaDetails.model_validate(
+            {
+                "AdjudicationType": ["Suitability/Fitness", "National security"],
+                "AgencyContactEmail": "hr@example.gov",
+                "AnnouncementClosingType": "01",
+                "AnnouncementClosingTypeOption": None,
+                "BargainingUnitStatus": True,
+                "DrugTestRequired": "True",
+                "Relocation": "False",
+                "WithinArea": "",
+                "FinancialDisclosure": False,
+                "HiringPath": ["public", "fed-competitive"],
+                "HiringPathDisplay": ["The public", "Competitive service"],
+                "MCOTags": ["STEM"],
+                "PositionSensitivitiy": "Moderate Risk (MR)",
+                "PreviewQuestionnaireurl": "https://example.gov/preview/1",
+                "PromotionPotential": "12",
+                "RemoteIndicator": False,
+                "SecondAnnouncementUrl": "891064500",
+                "SecurityClearance": "Secret",
+                "TeleworkEligible": True,
+                "TotalOpenings": "Few",
+                "TravelCode": "1",
+            }
+        )
+
+        assert details.adjudication_types == [
+            "Suitability/Fitness",
+            "National security",
+        ]
+        assert details.agency_contact_email == "hr@example.gov"
+        assert details.announcement_closing_type == "01"
+        assert details.bargaining_unit_status is True
+        assert details.drug_test_required is True
+        assert details.relocation is False
+        assert details.within_area is None
+        assert details.financial_disclosure is False
+        assert details.hiring_paths == [HiringPath.PUBLIC, HiringPath.FED_COMPETITIVE]
+        assert details.hiring_paths_display == ["The public", "Competitive service"]
+        assert details.mission_critical_tags == ["STEM"]
+        assert details.position_sensitivity == "Moderate Risk (MR)"
+        assert details.preview_questionnaire_url == "https://example.gov/preview/1"
+        assert details.promotion_potential == "12"
+        assert details.remote_indicator is False
+        assert details.second_announcement_control_number == "891064500"
+        assert details.security_clearance == "Secret"
+        assert details.telework_eligible is True
+        assert details.total_openings == "Few"
+        assert details.travel_code == "1"
+        assert "PositionSensitivity" in details.model_dump(by_alias=True)
+
+    def test_user_area_details_hiring_paths_prefers_enum(self):
+        """Known hiring path codes become `HiringPath` members; unknown codes stay strings."""
+
+        details = SearchEndpoint.UserAreaDetails.model_validate(
+            {"HiringPath": ["vet", "new-path"]}
+        )
+
+        assert details.hiring_paths == [HiringPath.VET, "new-path"]
+        assert isinstance(details.hiring_paths[0], HiringPath)
+        assert not isinstance(details.hiring_paths[1], HiringPath)
+        assert details.model_dump(by_alias=True)["HiringPath"] == ["vet", "new-path"]
+
+    def test_response_codes_prefer_enum(self):
+        """Known schedule and travel codes become enum members; unknown codes stay strings."""
+
+        schedule = SearchEndpoint.PositionSchedule.model_validate({"Code": "1"})
+        legacy = SearchEndpoint.PositionSchedule.model_validate({"Code": "99"})
+        details = SearchEndpoint.UserAreaDetails.model_validate({"TravelCode": "3"})
+        known = SearchEndpoint.UserAreaDetails.model_validate({"TravelCode": "8"})
+
+        assert schedule.code is PositionScheduleType.FULL_TIME
+        assert legacy.code == "99"
+        assert not isinstance(legacy.code, PositionScheduleType)
+        assert details.travel_code == "3"
+        assert not isinstance(details.travel_code, TravelPercentage)
+        assert known.travel_code is TravelPercentage.OVER_75_PERCENT
+
+    def test_codelist_response_fields_prefer_enum(self):
+        """Offering type, rate interval and mission critical codes parse to enums, falling back to strings."""
+
+        offering = SearchEndpoint.PositionOfferingType.model_validate({"Code": "15317"})
+        legacy_offering = SearchEndpoint.PositionOfferingType.model_validate(
+            {"Code": "15324"}
+        )
+        pay = SearchEndpoint.PositionRemuneration.model_validate(
+            {"RateIntervalCode": "PH"}
+        )
+        details = SearchEndpoint.UserAreaDetails.model_validate(
+            {"MCOTags": ["07", "10", "NatSec"]}
+        )
+
+        assert offering.code is PositionOfferingTypeCode.PERMANENT
+        assert legacy_offering.code == "15324"
+        assert not isinstance(legacy_offering.code, PositionOfferingTypeCode)
+        assert pay.rate_interval_code is RateIntervalCode.PER_HOUR
+        assert details.mission_critical_tags == [
+            MissionCriticalTag.STEM,
+            "10",
+            "NatSec",
+        ]
+        assert isinstance(details.mission_critical_tags[0], MissionCriticalTag)
+        assert not isinstance(details.mission_critical_tags[1], MissionCriticalTag)
+
+    def test_unrecognized_string_booleans_become_none(self):
+        """Unrecognized string booleans in details become `None` instead of failing the response."""
+
+        details = SearchEndpoint.UserAreaDetails.model_validate(
+            {"DrugTestRequired": "Unknown", "Relocation": "True"}
+        )
+
+        assert details.drug_test_required is None
+        assert details.relocation is True
+
+    def test_descriptor_parses_closing_type_and_sub_agency(self):
+        """Descriptor-level closing type and sub-agency fields are parsed."""
+
+        descriptor = SearchEndpoint.JOADescriptor.model_validate(
+            {
+                "AnnouncementClosingType": "03",
+                "AnnouncementClosingTypeOption": "100",
+                "SubAgency": "Civil Division",
+            }
+        )
+
+        assert descriptor.announcement_closing_type == "03"
+        assert descriptor.announcement_closing_type_option == "100"
+        assert descriptor.sub_agency == "Civil Division"
+
+    def test_search_result_parses_user_area(self):
+        """SearchResult.UserArea exposes page count, radial flag and refiners."""
+
+        result = SearchEndpoint.SearchResult.model_validate(
+            {
+                "SearchResultItems": [],
+                "UserArea": {
+                    "NumberOfPages": "7",
+                    "IsRadialSearch": False,
+                    "Refiners": {
+                        "Organization": [
+                            {
+                                "RefinementName": "Air Force",
+                                "RefinementCount": "12",
+                                "RefinementToken": "AF",
+                                "RefinementValue": "AF",
+                            }
+                        ]
+                    },
+                },
+            }
+        )
+
+        assert result.user_area is not None
+        assert result.user_area.number_of_pages == 7
+        assert result.user_area.is_radial_search is False
+        refinement = result.user_area.refiners["Organization"][0]
+        assert refinement.name == "Air Force"
+        assert refinement.count == 12
+
+    def test_response_tolerates_unparseable_search_parameters(
+        self, search_response_payload
+    ):
+        """An unexpected SearchParameters echo becomes `None` without failing the response."""
+
+        payload = dict(search_response_payload)
+        payload["SearchParameters"] = {"Keyword": "python", "UnknownParam": "x"}
+
+        resp = SearchEndpoint.Response.model_validate(payload)
+
+        assert resp.params is None
+        assert resp.search_result is not None
+        assert resp.jobs()

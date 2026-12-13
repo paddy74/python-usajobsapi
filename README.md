@@ -63,7 +63,9 @@ pip install .
 from usajobsapi import USAJobsClient
 
 client = USAJobsClient(auth_user="name@example.com", auth_key="YOUR_API_KEY")
-response = client.search_jobs(keyword="data scientist", location_names=["Atlanta", "Georgia"])
+response = client.search_jobs(
+    keyword="data scientist", location_names=["Atlanta", "Georgia"]
+)
 
 for job in response.jobs():
     print(job.details.position_title)

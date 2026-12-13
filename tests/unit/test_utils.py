@@ -10,6 +10,7 @@ from usajobsapi.utils import (
     _is_inrange,
     _normalize_date,
     _normalize_param,
+    _normalize_response_bool,
     _normalize_yn_bool,
 )
 
@@ -235,3 +236,27 @@ def test_is_inrange():
     # float
     assert _is_inrange(1.4, 0.5, 2.3)
     assert not _is_inrange(8.6, 0.5, 2.3)
+
+
+# test _normalize_response_bool
+# ---
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (True, True),
+        ("Y", True),
+        ("True", True),
+        ("N", False),
+        ("False", False),
+        (None, None),
+        ("", None),
+        ("   ", None),
+        ("maybe", None),
+        (3, None),
+    ],
+)
+def test_normalize_response_bool_is_lenient(value: Any, expected: bool | None):
+    """Recognized values map to bools; blank or unrecognized values map to `None` instead of raising."""
+    assert _normalize_response_bool(value) is expected

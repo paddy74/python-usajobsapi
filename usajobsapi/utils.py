@@ -47,6 +47,20 @@ def _normalize_yn_bool(value: None | bool | str) -> bool | None:
     raise TypeError("Expected value type of bool or Y/N string")
 
 
+def _normalize_response_bool(value: None | bool | str) -> bool | None:
+    """Leniently normalize a boolean-like response value.
+
+    Blank or unrecognized values become `None` so that one unexpected value never fails parsing of a whole response.
+    """
+
+    if isinstance(value, str) and not value.strip():
+        return None
+    try:
+        return _normalize_yn_bool(value)
+    except TypeError, ValueError:
+        return None
+
+
 def _normalize_param(value: Any) -> str | None:
     """Normalize query parameters to the format expected by USAJOBS.
 

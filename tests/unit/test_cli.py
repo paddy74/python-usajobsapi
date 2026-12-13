@@ -1,13 +1,12 @@
 """Unit tests for the CLI entry points."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import sys
 from typing import Any, ClassVar
 
 import pytest
+import requests
 from pydantic import BaseModel
 
 from usajobsapi import cli
@@ -225,3 +224,36 @@ def test_main_defaults_to_empty_payload(
 
     instance = fake_client.instances[-1]
     assert instance.calls[-1] == ("search_jobs", {})
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ValueError("This endpoint requires authentication"),
+        NotImplementedError(
+            "Announcement Text endpoint support is not yet implemented."
+        ),
+        requests.HTTPError("503 Server Error"),
+    ],
+)
+def test_main_reports_errors_without_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    fake_client: type[FakeClient],
+    error: Exception,
+) -> None:
+    """Client errors print the error message to stderr, without a traceback, and exit with status 1."""
+
+    def raise_error(self, **_: Any) -> DummyResponse:
+        raise error
+
+    monkeypatch.setattr(fake_client, "search_jobs", raise_error)
+    monkeypatch.setattr(sys, "argv", ["prog", cli.ACTIONS.SEARCH.value], raising=False)
+
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+
+    assert exc.value.code == 1
+    captured = capfd.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == f"{cli.pkg_title}: error: {error}"

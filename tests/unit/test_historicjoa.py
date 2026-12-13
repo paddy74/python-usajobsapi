@@ -150,3 +150,59 @@ def test_response_next_token_when_paging_missing() -> None:
     response = HistoricJoaEndpoint.Response(data=[])
 
     assert response.next_token() is None
+
+
+def test_response_next_token_decodes_url_encoded_token() -> None:
+    """The API returns URL-encoded tokens; next_token must decode them to avoid double-encoding."""
+
+    response = HistoricJoaEndpoint.Response.model_validate(
+        {"paging": {"metadata": {"continuationToken": "abc%2Bdef%3D%3D"}}, "data": []}
+    )
+
+    assert response.next_token() == "abc+def=="
+    assert response.paging is not None
+    assert response.paging.metadata.continuation_token == "abc+def=="
+    assert HistoricJoaEndpoint.Params.model_validate(
+        {"continuation_token": response.next_token()}
+    ).to_params() == {"continuationToken": "abc+def=="}
+
+
+def test_item_model_parses_live_api_key_spellings(historicjoa_response_payload) -> None:
+    """Lowercase collection keys and the misspelled `disableAppyOnline` returned by the live API should parse."""
+
+    payload = dict(historicjoa_response_payload["data"][0])
+    for camel in ("hiringPaths", "jobCategories", "positionLocations"):
+        payload[camel.lower()] = payload.pop(camel)
+    payload["disableAppyOnline"] = payload.pop("disableApplyOnline")
+
+    item = HistoricJoaEndpoint.Item.model_validate(payload)
+
+    assert item.hiring_paths[0].hiring_path == "The public"
+    assert item.job_categories[0].series == "1550"
+    assert item.position_locations[0].position_location_city == "Houston"
+    assert item.disable_apply_online is False
+    assert "hiringPaths" in item.model_dump(by_alias=True)
+
+
+def test_params_decode_url_encoded_continuation_token() -> None:
+    """A URL-encoded token passed in directly is decoded before serialization."""
+
+    params = HistoricJoaEndpoint.Params.model_validate(
+        {"continuation_token": "abc%2Bdef%3D%3D"}
+    )
+
+    assert params.to_params() == {"continuationToken": "abc+def=="}
+
+
+@pytest.mark.parametrize("value", ["", "U"])
+def test_item_model_tolerates_unexpected_boolean_values(
+    historicjoa_response_payload, value: str
+) -> None:
+    """A blank or unrecognized Y/N value becomes `None` rather than failing the record."""
+
+    payload = dict(historicjoa_response_payload["data"][0])
+    payload["teleworkEligible"] = value
+
+    item = HistoricJoaEndpoint.Item.model_validate(payload)
+
+    assert item.telework_eligible is None

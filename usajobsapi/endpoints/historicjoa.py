@@ -9,10 +9,11 @@ Access archived job opportunity announcements with date filters, control numbers
 """
 
 import datetime as dt
+from urllib.parse import unquote
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
-from usajobsapi.utils import _dump_by_alias, _normalize_date, _normalize_yn_bool
+from usajobsapi.utils import _dump_by_alias, _normalize_date, _normalize_response_bool
 
 
 class HistoricJoaEndpoint(BaseModel):
@@ -24,7 +25,10 @@ class HistoricJoaEndpoint(BaseModel):
     PATH: str = "/api/historicjoa"
 
     class Params(BaseModel):
-        """Declarative definition of the endpoint's query parameters."""
+        """Declarative definition of the endpoint's query parameters.
+
+        Each filter accepts a single value; the API rejects delimited or repeated values with HTTP 400.
+        """
 
         model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
@@ -60,6 +64,13 @@ class HistoricJoaEndpoint(BaseModel):
         def to_params(self) -> dict[str, str]:
             """Serialize params into payload-ready query parameters."""
             return _dump_by_alias(self)
+
+        @field_validator("continuation_token", mode="before")
+        @classmethod
+        def _decode_continuation_token(cls, value: str | None) -> str | None:
+            """Decode URL-encoded tokens so they are not double-encoded when sent."""
+
+            return unquote(value) if value else value
 
         @field_validator(
             "start_position_open_date",
@@ -159,19 +170,31 @@ class HistoricJoaEndpoint(BaseModel):
         )
         total_openings: str | None = Field(default=None, alias="totalOpenings")
         disable_apply_online: bool | None = Field(
-            default=None, alias="disableApplyOnline"
+            default=None,
+            # The live API misspells this key as `disableAppyOnline`
+            validation_alias=AliasChoices("disableApplyOnline", "disableAppyOnline"),
+            serialization_alias="disableApplyOnline",
         )
         position_opening_status: str | None = Field(
             default=None, alias="positionOpeningStatus"
         )
-        hiring_paths: list["HistoricJoaEndpoint.Item.HiringPath"] = Field(
-            default_factory=list, alias="hiringPaths"
+        hiring_paths: list[HistoricJoaEndpoint.Item.HiringPath] = Field(
+            default_factory=list,
+            # The live API returns this key in lowercase
+            validation_alias=AliasChoices("hiringPaths", "hiringpaths"),
+            serialization_alias="hiringPaths",
         )
-        job_categories: list["HistoricJoaEndpoint.Item.JobCategory"] = Field(
-            default_factory=list, alias="jobCategories"
+        job_categories: list[HistoricJoaEndpoint.Item.JobCategory] = Field(
+            default_factory=list,
+            # The live API returns this key in lowercase
+            validation_alias=AliasChoices("jobCategories", "jobcategories"),
+            serialization_alias="jobCategories",
         )
-        position_locations: list["HistoricJoaEndpoint.Item.PositionLocation"] = Field(
-            default_factory=list, alias="positionLocations"
+        position_locations: list[HistoricJoaEndpoint.Item.PositionLocation] = Field(
+            default_factory=list,
+            # The live API returns this key in lowercase
+            validation_alias=AliasChoices("positionLocations", "positionlocations"),
+            serialization_alias="positionLocations",
         )
 
         @field_validator(
@@ -185,9 +208,9 @@ class HistoricJoaEndpoint(BaseModel):
         )
         @classmethod
         def _normalize_yn_boolean(cls, value: None | bool | str) -> bool | None:
-            """Coerce bool-like outputs to `bool`."""
+            """Coerce `"Y"`/`"N"` outputs to `bool`; blank or unrecognized values become `None`."""
 
-            return _normalize_yn_bool(value)
+            return _normalize_response_bool(value)
 
     class PagingMeta(BaseModel):
         """Pagination metadata returned alongside Historic JOA results."""
@@ -196,17 +219,24 @@ class HistoricJoaEndpoint(BaseModel):
         page_size: int | None = Field(default=None, alias="pageSize")
         continuation_token: str | None = Field(default=None, alias="continuationToken")
 
+        @field_validator("continuation_token", mode="before")
+        @classmethod
+        def _decode_continuation_token(cls, value: str | None) -> str | None:
+            """Decode the URL-encoded token the API returns so it can be sent back as-is."""
+
+            return unquote(value) if value else value
+
     class Paging(BaseModel):
         """Container for pagination metadata and optional navigation links."""
 
-        metadata: "HistoricJoaEndpoint.PagingMeta"
+        metadata: HistoricJoaEndpoint.PagingMeta
         next: str | None = None
 
     class Response(BaseModel):
         """Declarative definition of the endpoint's response object."""
 
-        paging: "HistoricJoaEndpoint.Paging | None" = None
-        data: list["HistoricJoaEndpoint.Item"] = Field(default_factory=list)
+        paging: HistoricJoaEndpoint.Paging | None = None
+        data: list[HistoricJoaEndpoint.Item] = Field(default_factory=list)
 
         def next_token(self) -> str | None:
             """Return the continuation token for requesting the next page."""

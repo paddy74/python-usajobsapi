@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "python-usajobsapi"
 description = "A Python wrapper for the USA Jobs REST API."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 keywords = ["api", "wrapper"]
 license = {file = "LICENSE"}
 dependencies = [
@@ -31,6 +31,9 @@ Source = "https://github.com/paddy74/python-usajobsapi/"
 path = "usajobsapi/_version.py"
 [tool.hatch.build.targets.wheel]
 packages = ["usajobsapi"]
+
+[tool.uv]
+required-version = ">=0.11.4"
 
 [dependency-groups]
 dev = [
@@ -73,12 +76,12 @@ typeCheckingMode = "standard"
 venvPath = "."
 venv = ".venv"
 
-pythonVersion = "3.11"
+pythonVersion = "3.14"
 pythonPlatform = "All"
 
 [tool.ruff]
 line-length = 88
-target-version = "py311"
+target-version = "py314"
 
 [tool.ruff.lint]
 ignore = ["E203", "E501"]
