@@ -1,7 +1,5 @@
 """Unit tests for the CLI entry points."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import sys

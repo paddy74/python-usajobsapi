@@ -4,8 +4,6 @@ Command line interface for the python-usajobsapi package.
 This module powers the `usajobsapi` executable, so that a user can query the exposed endpoints from the command line.
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import sys
