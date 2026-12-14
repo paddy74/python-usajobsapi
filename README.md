@@ -29,7 +29,7 @@ Currently, the following endpoints are supported:
 
 - [Job Search API](https://developer.usajobs.gov/api-reference/get-api-search) (`/api/Search`)
 - [Historic JOA API](https://developer.usajobs.gov/api-reference/get-api-historicjoa) (`/api/HistoricJoa`)
-- Planned in [#6](https://github.com/paddy74/python-usajobsapi/issues/6) - [Announcement Text API](https://developer.usajobs.gov/api-reference/get-api-joa) (`/api/HistoricJoa/AnnouncementText`)
+- [Announcement Text API](https://developer.usajobs.gov/api-reference/get-api-announcementtext) (`/api/HistoricJoa/AnnouncementText`)
 
 ## Installation
 
@@ -93,7 +93,7 @@ The first argument maps to a specific endpoint:
 | ------------------ | ----------------------------------------------------- |
 | `announcementtext` | Announcement Text `/api/historicjoa/announcementtext` |
 | `search`           | Job Search `/api/search`                              |
-| `historicjoa`      | Historic JOA `/api/historicjoa                        |
+| `historicjoa`      | Historic JOA `/api/historicjoa`                       |
 
 Query parameters are supplied with `-d/--data` as a JSON object:
 
