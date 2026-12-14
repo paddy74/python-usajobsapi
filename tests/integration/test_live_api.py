@@ -156,10 +156,10 @@ def test_search_jobs_live_parses_echoed_search_parameters(
         radius=25,
         pay_grade_low="7",
         pay_grade_high="15",
-        travel_percentage=[0, 1],
-        security_clearance_required=[0, 1, 2],
+        travel_percentages=[0, 1],
+        security_clearances=[0, 1, 2],
         hiring_paths=["public"],
-        relocation=False,
+        relocation_indicator=False,
         fields="Full",
         results_per_page=5,
     )

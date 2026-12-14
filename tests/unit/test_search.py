@@ -9,6 +9,7 @@ from usajobsapi.endpoints.search import (
     RateIntervalCode,
     SearchEndpoint,
     SecurityClearance,
+    SortField,
     TravelPercentage,
 )
 
@@ -44,16 +45,16 @@ class TestSearchEndpointParams:
     @pytest.mark.parametrize(
         ("field", "alias", "values", "expected"),
         [
-            ("travel_percentage", "TravelPercentage", [0, 8], "0;8"),
+            ("travel_percentages", "TravelPercentage", [0, 8], "0;8"),
             (
-                "travel_percentage",
+                "travel_percentages",
                 "TravelPercentage",
                 ["2", TravelPercentage.OCCASIONAL],
                 "2;1",
             ),
-            ("security_clearance_required", "SecurityClearanceRequired", [1, 3], "1;3"),
+            ("security_clearances", "SecurityClearanceRequired", [1, 3], "1;3"),
             (
-                "security_clearance_required",
+                "security_clearances",
                 "SecurityClearanceRequired",
                 [SecurityClearance.SECRET],
                 "2",
@@ -82,7 +83,7 @@ class TestSearchEndpointParams:
                 [MissionCriticalTag.STEM, "08", "NatSec"],
                 "07;08;NatSec",
             ),
-            ("position_sensitivity", "PositionSensitivity", [1, 7], "1;7"),
+            ("position_sensitivities", "PositionSensitivity", [1, 7], "1;7"),
         ],
     )
     def test_bounded_int_list_params_serialize(self, field, alias, values, expected):
@@ -95,19 +96,19 @@ class TestSearchEndpointParams:
     @pytest.mark.parametrize(
         ("field", "values"),
         [
-            ("travel_percentage", [9]),
-            ("travel_percentage", [3]),
-            ("travel_percentage", [4]),
-            ("security_clearance_required", [-1]),
-            ("security_clearance_required", [6]),
-            ("security_clearance_required", [9]),
+            ("travel_percentages", [9]),
+            ("travel_percentages", [3]),
+            ("travel_percentages", [4]),
+            ("security_clearances", [-1]),
+            ("security_clearances", [6]),
+            ("security_clearances", [9]),
             ("position_schedule_type_codes", [0]),
             ("position_schedule_type_codes", [True]),
             ("position_offering_type_codes", [15324]),
             ("position_offering_type_codes", [1]),
             ("hiring_paths", ["fed"]),
-            ("position_sensitivity", [0]),
-            ("position_sensitivity", [8]),
+            ("position_sensitivities", [0]),
+            ("position_sensitivities", [8]),
         ],
     )
     def test_bounded_int_list_params_reject_out_of_range(self, field, values):
@@ -391,3 +392,109 @@ class TestSearchEndpointResponses:
         assert resp.params is None
         assert resp.search_result is not None
         assert resp.jobs()
+
+
+class TestDeprecatedNames:
+    """Renamed fields keep working under their old names, with a warning."""
+
+    @pytest.mark.parametrize(
+        ("old", "new", "value"),
+        [
+            ("organization", "organizations", ["TR"]),
+            (
+                "travel_percentage",
+                "travel_percentages",
+                [TravelPercentage.NOT_REQUIRED],
+            ),
+            ("relocation", "relocation_indicator", True),
+            (
+                "security_clearance_required",
+                "security_clearances",
+                [SecurityClearance.SECRET],
+            ),
+            ("salary_bucket", "salary_buckets", [25]),
+            ("grade_bucket", "grade_buckets", [12]),
+            ("position_sensitivity", "position_sensitivities", [1]),
+        ],
+    )
+    def test_params_accept_deprecated_names(self, old, new, value):
+        """Old parameter names map to the new field and still read back."""
+
+        with pytest.warns(DeprecationWarning, match=f"'{old}' is deprecated"):
+            params = SearchEndpoint.Params(**{old: value})
+
+        assert getattr(params, new) == value
+        with pytest.warns(DeprecationWarning, match=f"`{new}`"):
+            assert getattr(params, old) == value
+
+    def test_params_reject_old_and_new_name_together(self):
+        """Passing both spellings of one parameter is an error."""
+
+        with pytest.raises(ValidationError, match="Pass only one of"):
+            SearchEndpoint.Params.model_validate(
+                {"organization": ["TR"], "organizations": ["AG"]}
+            )
+
+    def test_api_aliases_emit_no_warning(self, recwarn):
+        """Parsing by API alias, as the echoed SearchParameters do, warns nothing."""
+
+        params = SearchEndpoint.Params.model_validate({"Organization": ["TR"]})
+
+        assert params.organizations == ["TR"]
+        assert not [w for w in recwarn if w.category is DeprecationWarning]
+
+    @pytest.mark.parametrize(
+        ("old", "new", "key", "value"),
+        [
+            ("duties", "major_duties", "MajorDuties", ["Lead"]),
+            ("how_apply", "how_to_apply", "HowToApply", "Apply online"),
+            ("what_next", "what_to_expect_next", "WhatToExpectNext", "Interview"),
+            ("req_docs", "required_documents", "RequiredDocuments", "Resume"),
+            ("other_info", "other_information", "OtherInformation", "None"),
+            ("key_reqs", "key_requirements", "KeyRequirements", ["Citizenship"]),
+            ("sub_agency", "sub_agency_name", "SubAgencyName", "Civil Division"),
+            ("org_codes", "organization_codes", "OrganizationCodes", "DJ/DJ02"),
+        ],
+    )
+    def test_user_area_details_deprecated_attributes(self, old, new, key, value):
+        """Old attribute names on `UserAreaDetails` return the renamed field."""
+
+        details = SearchEndpoint.UserAreaDetails.model_validate({key: value})
+
+        assert getattr(details, new) == value
+        with pytest.warns(DeprecationWarning, match=f"`{new}`"):
+            assert getattr(details, old) == value
+
+    def test_formatted_description_deprecated_names(self):
+        """The old class, field and descriptor names still resolve."""
+
+        assert (
+            SearchEndpoint.PositionFormatDesc
+            is SearchEndpoint.PositionFormattedDescription
+        )
+        descriptor = SearchEndpoint.JOADescriptor.model_validate(
+            {"PositionFormattedDescription": [{"LabelDescription": "Teaser"}]}
+        )
+        description = descriptor.position_formatted_descriptions[0]
+
+        assert description.label_description == "Teaser"
+        with pytest.warns(DeprecationWarning):
+            assert descriptor.position_format_desc == [description]
+        with pytest.warns(DeprecationWarning):
+            assert description.label_desc == "Teaser"
+
+    def test_sort_field_close_date_alias(self):
+        """`SortField.CLOSED_DATE` is an alias of `SortField.CLOSE_DATE`."""
+
+        assert SortField.CLOSED_DATE is SortField.CLOSE_DATE
+
+    @pytest.mark.parametrize(
+        "key", ["PreviewQuestionnaireurl", "PreviewQuestionnaireUrl"]
+    )
+    def test_preview_questionnaire_url_spellings(self, key):
+        """Both the live API's spelling and the conventional one parse."""
+
+        details = SearchEndpoint.UserAreaDetails.model_validate({key: "https://x"})
+
+        assert details.preview_questionnaire_url == "https://x"
+        assert "PreviewQuestionnaireUrl" in details.model_dump(by_alias=True)

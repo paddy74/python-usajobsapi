@@ -164,7 +164,7 @@ def search_params_kwargs() -> dict[str, Any]:
         "keyword": "developer",
         "location_names": ["City, ST", "Town, ST2"],
         "radius": 25,
-        "relocation": True,
+        "relocation_indicator": True,
         "job_category_codes": ["001", "002"],
         "hiring_paths": [HiringPath.PUBLIC, HiringPath.VET],
     }

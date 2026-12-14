@@ -5,9 +5,13 @@ Shared helpers keep endpoint payloads consistent and ergonomic. These utilities 
 """
 
 import datetime as dt
+import warnings
+from collections.abc import Mapping
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
+import pydantic
 from pydantic import BaseModel
 
 
@@ -130,3 +134,44 @@ def _is_inrange(n: int | float, lower: int | float, upper: int | float):
     :rtype: bool
     """
     return n >= lower and n <= upper
+
+
+# Deprecation warnings point past these frames, at the caller's own code
+_WARNING_SKIP_PREFIXES = (
+    str(Path(__file__).parent),
+    str(Path(pydantic.__file__).parent),
+)
+
+
+def _rename_deprecated_keys(
+    model: type[BaseModel], data: Any, renamed: Mapping[str, str]
+) -> Any:
+    """Replace deprecated input names in `data` with their current names.
+
+    :param model: The model being validated, named in the warning.
+    :param data: Raw input passed to the model.
+    :param renamed: Mapping of deprecated name to current name.
+    :raises ValueError: If both a deprecated name and its replacement are given.
+    :return: The input with deprecated names replaced.
+    """
+
+    if not isinstance(data, dict):
+        return data
+    used = renamed.keys() & data.keys()
+    if not used:
+        return data
+
+    data = dict(data)
+    for old in sorted(used):
+        new = renamed[old]
+        if new in data:
+            raise ValueError(
+                f"Pass only one of '{new}' and its deprecated name '{old}'."
+            )
+        warnings.warn(
+            f"{model.__qualname__}: '{old}' is deprecated; use '{new}' instead.",
+            DeprecationWarning,
+            skip_file_prefixes=_WARNING_SKIP_PREFIXES,
+        )
+        data[new] = data.pop(old)
+    return data
