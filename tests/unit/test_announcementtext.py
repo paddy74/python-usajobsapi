@@ -63,6 +63,16 @@ def test_item_accepts_documented_camelcase_job_categories(
     assert [c.series for c in item.job_categories] == ["2210"]
 
 
+def test_item_treats_null_job_categories_as_empty(make_announcementtext_item) -> None:
+    """A `null` job category list, as the live API can return, parses as empty."""
+
+    item = AnnouncementTextEndpoint.Item.model_validate(
+        make_announcementtext_item(jobcategories=None)
+    )
+
+    assert item.job_categories == []
+
+
 def test_response_next_token_decodes_token(
     make_announcementtext_response_payload,
 ) -> None:
