@@ -145,6 +145,13 @@ class TestSearchEndpointParams:
         with pytest.raises(ValidationError):
             SearchEndpoint.Params.model_validate({"pay_grade_high": value})
 
+    def test_accepts_field_names(self) -> None:
+        """Search parameters can be built by field name, which type checkers accept."""
+
+        params = SearchEndpoint.Params(keyword="nurse", results_per_page=25)
+
+        assert params.to_params() == {"Keyword": "nurse", "ResultsPerPage": "25"}
+
 
 class TestSearchEndpointResponses:
     def test_job_summary_parses_nested_fields(self, search_result_item):
