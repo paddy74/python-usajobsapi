@@ -43,7 +43,7 @@ jobs:
       - uses: ./.github/actions/python-init
 
       - name: Build MkDocs site
-        run: uv run mkdocs build -f mkdocs/mkdocs.yaml
+        run: uv run mkdocs build --strict -f mkdocs/mkdocs.yaml
 
       - uses: ./.github/actions/python-post
 
@@ -114,7 +114,7 @@ jobs:
 
       - uses: ./.github/actions/python-init
       - name: Build static site
-        run: uv run mkdocs build -f mkdocs/mkdocs.yaml
+        run: uv run mkdocs build --strict -f mkdocs/mkdocs.yaml
       - uses: ./.github/actions/python-post
 
       - name: Upload site artifact
