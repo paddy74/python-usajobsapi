@@ -2,7 +2,7 @@
 
 import pytest
 
-from usajobsapi.client import USAJobsClient
+from usajobsapi.client import SEARCH_RESULT_LIMIT, USAJobsClient
 from usajobsapi.endpoints.announcementtext import AnnouncementTextEndpoint
 from usajobsapi.endpoints.historicjoa import HistoricJoaEndpoint
 from usajobsapi.endpoints.search import SearchEndpoint
@@ -531,3 +531,102 @@ def test_unauthenticated_endpoints_never_send_credentials(
     getattr(client, method)(*args, **kwargs)
 
     assert sent["headers"] == {}
+
+
+def test_search_jobs_pages_stops_at_result_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    make_search_response_payload,
+    make_search_result_item,
+) -> None:
+    """Paging stops at the API's 10,000-result limit and warns about the rest."""
+
+    def fake_search(self, **call_kwargs):
+        return SearchEndpoint.Response.model_validate(
+            make_search_response_payload(
+                items=[make_search_result_item(matched_object_id=call_kwargs["page"])],
+                count=500,
+                total=25_000,
+            )
+        )
+
+    monkeypatch.setattr(USAJobsClient, "search_jobs", fake_search)
+
+    client = USAJobsClient()
+    with pytest.warns(UserWarning, match="matched 25000 results"):
+        pages = list(client.search_jobs_pages(keyword="x", results_per_page=500))
+
+    assert len(pages) == SEARCH_RESULT_LIMIT // 500
+
+
+def test_search_jobs_pages_no_warning_when_all_results_fit(
+    monkeypatch: pytest.MonkeyPatch,
+    recwarn: pytest.WarningsRecorder,
+    make_search_response_payload,
+    make_search_result_item,
+) -> None:
+    """Reaching exactly the limit, with nothing left over, does not warn."""
+
+    def fake_search(self, **call_kwargs):
+        return SearchEndpoint.Response.model_validate(
+            make_search_response_payload(
+                items=[make_search_result_item(matched_object_id=call_kwargs["page"])],
+                count=500,
+                total=SEARCH_RESULT_LIMIT,
+            )
+        )
+
+    monkeypatch.setattr(USAJobsClient, "search_jobs", fake_search)
+
+    pages = list(USAJobsClient().search_jobs_pages(keyword="x", results_per_page=500))
+
+    assert len(pages) == SEARCH_RESULT_LIMIT // 500
+    assert not [w for w in recwarn if issubclass(w.category, UserWarning)]
+
+
+@pytest.mark.parametrize(
+    ("start_page", "per_page", "expected_pages"),
+    [(15, 500, 6), (1, 300, 34)],
+)
+def test_search_jobs_pages_limit_with_offset_or_uneven_page_size(
+    monkeypatch: pytest.MonkeyPatch,
+    make_search_response_payload,
+    make_search_result_item,
+    start_page: int,
+    per_page: int,
+    expected_pages: int,
+) -> None:
+    """The limit holds for a later start page and a page size that does not divide it."""
+
+    def fake_search(self, **call_kwargs):
+        return SearchEndpoint.Response.model_validate(
+            make_search_response_payload(
+                items=[make_search_result_item(matched_object_id=call_kwargs["page"])],
+                count=per_page,
+                total=25_000,
+            )
+        )
+
+    monkeypatch.setattr(USAJobsClient, "search_jobs", fake_search)
+
+    with pytest.warns(UserWarning):
+        pages = list(
+            USAJobsClient().search_jobs_pages(
+                keyword="x", page=start_page, results_per_page=per_page
+            )
+        )
+
+    assert len(pages) == expected_pages
+
+
+def test_search_jobs_pages_rejects_start_past_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A starting page wholly past the limit fails before any request."""
+
+    def fail_search(self, **call_kwargs):
+        raise AssertionError("no request should be sent")
+
+    monkeypatch.setattr(USAJobsClient, "search_jobs", fail_search)
+
+    with pytest.raises(ValueError, match="past the Job Search API's limit"):
+        next(USAJobsClient().search_jobs_pages(page=21, results_per_page=500))
