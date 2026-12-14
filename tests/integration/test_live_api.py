@@ -83,6 +83,23 @@ def test_historic_joa_live_returns_archived_records() -> None:
     assert first_item.position_open_date <= dt.date(2020, 1, 31)
 
 
+def test_announcement_text_live_returns_text_records() -> None:
+    """Announcement Text requests should return parsed long-text records."""
+
+    client = USAJobsClient()
+    response = client.announcement_text(
+        hiring_agency_codes="NV19",
+        start_position_open_date=dt.date(2024, 3, 1),
+        end_position_open_date=dt.date(2024, 3, 5),
+    )
+
+    assert response.data
+    first_item = response.data[0]
+    assert first_item.usajobs_control_number > 0
+    assert first_item.hiring_agency_code == "NV19"
+    assert first_item.summary
+
+
 def test_search_jobs_live_parses_echoed_search_parameters(
     integration_client: USAJobsClient,
 ) -> None:

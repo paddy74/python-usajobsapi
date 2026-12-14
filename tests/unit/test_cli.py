@@ -230,9 +230,6 @@ def test_main_defaults_to_empty_payload(
     "error",
     [
         ValueError("This endpoint requires authentication"),
-        NotImplementedError(
-            "Announcement Text endpoint support is not yet implemented."
-        ),
         requests.HTTPError("503 Server Error"),
     ],
 )

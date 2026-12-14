@@ -137,7 +137,7 @@ def main() -> None:
             resp = client.search_jobs(**args.data)
         elif action == ACTIONS.HISTORIC:
             resp = client.historic_joa(**args.data)
-    except (ValueError, NotImplementedError, requests.RequestException) as exc:
+    except (ValueError, requests.RequestException) as exc:
         # ValueError covers invalid parameters (pydantic) and missing credentials
         print(f"{pkg_title}: error: {exc}", file=sys.stderr)
         sys.exit(1)

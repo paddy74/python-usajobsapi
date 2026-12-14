@@ -6,7 +6,8 @@ Use the high-level client to manage authentication headers and make strongly typ
 To execute a query, pair the [`USAJobsClient`][usajobsapi.client.USAJobsClient] with any of the endpoint payload models provided in the [`endpoints` module][usajobsapi.endpoints], such as [`SearchEndpoint.Params`][usajobsapi.endpoints.search.SearchEndpoint.Params].
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from typing import Any, Protocol
 from urllib.parse import urlparse
 
 import requests
@@ -16,6 +17,55 @@ from usajobsapi.endpoints import (
     HistoricJoaEndpoint,
     SearchEndpoint,
 )
+
+
+class _TokenPagedResponse(Protocol):
+    """A response page that exposes a continuation token for the next page."""
+
+    def next_token(self) -> str | None: ...
+
+
+def _paginate_by_token[R: _TokenPagedResponse](
+    fetch: Callable[..., R], label: str, kwargs: dict[str, Any]
+) -> Iterator[R]:
+    """Yield response pages from `fetch`, following continuation tokens.
+
+    :param fetch: Function that queries a single page from keyword arguments.
+    :param label: Endpoint name used in error messages.
+    :param kwargs: Query parameters; a `continuation_token` (or `continuationToken`) resumes from that page.
+    :raises RuntimeError: On a duplicate continuation token.
+    :yield: The response object for each page.
+    """
+
+    # Get the token by object name or alias name
+    token = kwargs.pop("continuationToken", kwargs.pop("continuation_token", None))
+
+    seen_tokens: set[str] = set()
+    if token:
+        seen_tokens.add(token)
+
+    while True:
+        call_kwargs = dict(kwargs)
+        if token:
+            call_kwargs["continuation_token"] = token
+
+        resp = fetch(**call_kwargs)
+
+        next_token = resp.next_token()
+        # Handle duplicate tokens
+        if next_token and next_token in seen_tokens:
+            raise RuntimeError(
+                f"{label} pagination returned duplicate continuation token '{next_token}'"
+            )
+
+        yield resp
+
+        # If more pages
+        if not next_token:
+            break
+
+        seen_tokens.add(next_token)
+        token = next_token
 
 
 class USAJobsClient:
@@ -103,17 +153,48 @@ class USAJobsClient:
         resp.raise_for_status()
         return resp
 
-    def announcement_text(
-        self, **kwargs
-    ) -> AnnouncementTextEndpoint.Response:  # pragma: no cover
-        """Query the Announcement Text API.
+    def announcement_text(self, **kwargs) -> AnnouncementTextEndpoint.Response:
+        """Query the [Announcement Text API](https://developer.usajobs.gov/api-reference/get-api-announcementtext).
 
         :return: Deserialized announcement text response
         :rtype: AnnouncementTextEndpoint.Response
         """
-        raise NotImplementedError(
-            "Announcement Text endpoint support is not yet implemented."
+        params = AnnouncementTextEndpoint.Params(**kwargs)
+        resp = self._request(
+            AnnouncementTextEndpoint.model_fields["METHOD"].default,
+            AnnouncementTextEndpoint.model_fields["PATH"].default,
+            params.to_params(),
         )
+        return AnnouncementTextEndpoint.Response.model_validate(resp.json())
+
+    def announcement_text_pages(
+        self, **kwargs
+    ) -> Iterator[AnnouncementTextEndpoint.Response]:
+        """Yield Announcement Text pages, following continuation tokens.
+
+        This can handle fresh requests or continue from a response page with a continuation token.
+
+        :raises RuntimeError: On a duplicate continuation token.
+        :yield: The response object for the given continuation token.
+        :rtype: Iterator[AnnouncementTextEndpoint.Response]
+        """
+        yield from _paginate_by_token(
+            self.announcement_text, "Announcement Text", kwargs
+        )
+
+    def announcement_text_items(
+        self, **kwargs
+    ) -> Iterator[AnnouncementTextEndpoint.Item]:
+        """Yield Announcement Text items, following continuation tokens.
+
+        This can handle fresh requests or continue from a response page with a continuation token.
+
+        :raises RuntimeError: On a duplicate continuation token.
+        :yield: The response item.
+        :rtype: Iterator[AnnouncementTextEndpoint.Item]
+        """
+        for resp in self.announcement_text_pages(**kwargs):
+            yield from resp.data
 
     def search_jobs(self, **kwargs) -> SearchEndpoint.Response:
         """Query the [Job Search API](https://developer.usajobs.gov/api-reference/get-api-search).
@@ -221,36 +302,7 @@ class USAJobsClient:
         :yield: The response object for the given continuation token.
         :rtype: Iterator[HistoricJoaEndpoint.Response]
         """
-
-        # Get the token by object name or alias name
-        token = kwargs.pop("continuationToken", kwargs.pop("continuation_token", None))
-
-        seen_tokens: set[str] = set()
-        if token:
-            seen_tokens.add(token)
-
-        while True:
-            call_kwargs = kwargs
-            if token:
-                call_kwargs["continuation_token"] = token
-
-            resp = self.historic_joa(**call_kwargs)
-
-            next_token = resp.next_token()
-            # Handle duplicate tokens
-            if next_token and next_token in seen_tokens:
-                raise RuntimeError(
-                    f"Historic JOA pagination returned duplicate continuation token '{next_token}'"
-                )
-
-            yield resp
-
-            # If more pages
-            if not next_token:
-                break
-
-            seen_tokens.add(next_token)
-            token = next_token
+        yield from _paginate_by_token(self.historic_joa, "Historic JOA", kwargs)
 
     def historic_joa_items(self, **kwargs) -> Iterator[HistoricJoaEndpoint.Item]:
         """Yield Historic JOA items, following continuation tokens.

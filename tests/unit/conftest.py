@@ -378,3 +378,81 @@ def historicjoa_response_payload(
     """Serialized historic JOA response payload mimicking the USAJOBS API."""
 
     return make_historicjoa_response_payload()
+
+
+# Announcement Text
+# ---
+
+# Shape and key spellings captured from the live API (long text shortened)
+_DEFAULT_ANNOUNCEMENTTEXT_ITEM: dict[str, Any] = {
+    "usajobsControlNumber": 778462400,
+    "positionOpenDate": "2024-03-01",
+    "positionCloseDate": "2024-03-08",
+    "hiringAgencyCode": "NV19",
+    "hiringDepartmentCode": "NV",
+    "announcementNumber": "ST-12332690-24-KTL",
+    "summary": "You will serve as a RESOURCES ASSISTANT.",
+    "duties": None,
+    "hiringPathExplanation": "Current permanent employees of DON.",
+    "majorDutiesList": "You will use the purchase card to purchase authorized goods.",
+    "requirementsConditionsOfEmployment": "Must be a US Citizen.",
+    "requirementsQualifications": "<u><strong>DG-04</strong></u>:<br />",
+    "requirementsEducation": None,
+    "requiredStandardDocuments": "",
+    "requiredDocuments": "<b>You are required to provide documentation.</b>",
+    "howToApply": "Click the <strong>Apply Online</strong> button.",
+    "howToApplyNextSteps": "When the application process is complete...",
+    "requirements": None,
+    "evaluations": "In order to qualify for this position...",
+    "benefitsURL": "http://www.secnav.navy.mil/donhr/Benefits/Pages/Default.aspx",
+    "benefits": None,
+    "otherInformation": "This position is covered by the DoD PPP.",
+    "appointmentTypeOverride": None,
+    "positionScheduleOverride": None,
+    "exclusiveClarificationText": None,
+    "videoURL": "",
+    "jobcategories": [{"series": "0303"}],
+}
+
+
+@pytest.fixture
+def make_announcementtext_item() -> Callable[..., dict[str, Any]]:
+    """Return a factory for Announcement Text items with optional overrides."""
+
+    def _make(**overrides: Any) -> dict[str, Any]:
+        item = deepcopy(_DEFAULT_ANNOUNCEMENTTEXT_ITEM)
+        item.update(overrides)
+        return item
+
+    return _make
+
+
+@pytest.fixture
+def make_announcementtext_response_payload(
+    make_announcementtext_item: Callable[..., dict[str, Any]],
+) -> Callable[..., dict[str, Any]]:
+    """Return a factory for Announcement Text response payloads."""
+
+    def _make(
+        *,
+        items: Sequence[dict[str, Any]] | None = None,
+        continuation_token: str | None = "NEXTTOKEN",
+    ) -> dict[str, Any]:
+        paging: dict[str, Any] | None = None
+        if continuation_token:
+            paging = {
+                "metadata": {
+                    "totalCount": 775455,
+                    "pageSize": 500,
+                    "continuationToken": continuation_token,
+                },
+                "next": f"/api/historicjoa/announcementtext?continuationtoken={continuation_token}",
+            }
+        return {
+            "paging": paging,
+            "data": list(items)
+            if items is not None
+            else [make_announcementtext_item()],
+        }
+
+    return _make

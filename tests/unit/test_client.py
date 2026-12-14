@@ -3,6 +3,7 @@
 import pytest
 
 from usajobsapi.client import USAJobsClient
+from usajobsapi.endpoints.announcementtext import AnnouncementTextEndpoint
 from usajobsapi.endpoints.historicjoa import HistoricJoaEndpoint
 from usajobsapi.endpoints.search import SearchEndpoint
 
@@ -398,3 +399,101 @@ def test_historic_joa_items_duplicate_token(
 
     with pytest.raises(RuntimeError, match="duplicate continuation token"):
         list(USAJobsClient().historic_joa_items())
+
+
+# test announcement_text
+# ---
+
+
+class _FakeResponse:
+    """Minimal stand-in for `requests.Response`."""
+
+    def __init__(self, payload: dict) -> None:
+        self._payload = payload
+
+    def json(self) -> dict:
+        return self._payload
+
+
+def test_announcement_text_sends_unauthenticated_request(
+    monkeypatch: pytest.MonkeyPatch,
+    make_announcementtext_response_payload,
+) -> None:
+    """announcement_text should GET the endpoint path without auth headers."""
+
+    calls: list[tuple] = []
+
+    def fake_request(self, method, path, params, add_auth=False):
+        calls.append((method, path, params, add_auth))
+        return _FakeResponse(make_announcementtext_response_payload())
+
+    monkeypatch.setattr(USAJobsClient, "_request", fake_request)
+
+    resp = USAJobsClient().announcement_text(usajobs_control_numbers="778462400")
+
+    assert calls == [
+        (
+            "GET",
+            "/api/historicjoa/announcementtext",
+            {"USAJOBSControlNumbers": "778462400"},
+            False,
+        )
+    ]
+    assert isinstance(resp, AnnouncementTextEndpoint.Response)
+    assert resp.data[0].usajobs_control_number == 778462400
+
+
+def test_announcement_text_items_follow_continuation_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+    make_announcementtext_response_payload,
+    make_announcementtext_item,
+) -> None:
+    """announcement_text_items should yield items across pages."""
+
+    responses = [
+        AnnouncementTextEndpoint.Response.model_validate(
+            make_announcementtext_response_payload(continuation_token="TOKEN2")
+        ),
+        AnnouncementTextEndpoint.Response.model_validate(
+            make_announcementtext_response_payload(
+                items=[make_announcementtext_item(usajobsControlNumber=2)],
+                continuation_token=None,
+            )
+        ),
+    ]
+    captured: list[dict[str, object]] = []
+
+    def fake_announcement_text(**call_kwargs):
+        captured.append(call_kwargs)
+        return responses.pop(0)
+
+    client = USAJobsClient()
+    monkeypatch.setattr(client, "announcement_text", fake_announcement_text)
+
+    items = list(client.announcement_text_items(hiring_agency_codes="NV19"))
+
+    assert [i.usajobs_control_number for i in items] == [778462400, 2]
+    assert captured == [
+        {"hiring_agency_codes": "NV19"},
+        {"hiring_agency_codes": "NV19", "continuation_token": "TOKEN2"},
+    ]
+
+
+def test_announcement_text_pages_duplicate_token(
+    monkeypatch: pytest.MonkeyPatch,
+    make_announcementtext_response_payload,
+) -> None:
+    """Duplicate continuation tokens should raise with the endpoint name."""
+
+    def fake_announcement_text(**_):
+        return AnnouncementTextEndpoint.Response.model_validate(
+            make_announcementtext_response_payload(continuation_token="SAME")
+        )
+
+    client = USAJobsClient()
+    monkeypatch.setattr(client, "announcement_text", fake_announcement_text)
+    iterator = client.announcement_text_pages()
+
+    assert next(iterator)
+    with pytest.raises(RuntimeError, match="Announcement Text pagination"):
+        next(iterator)
