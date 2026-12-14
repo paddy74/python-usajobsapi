@@ -71,7 +71,12 @@ class SortDirection(StrEnum):
 
 
 class WhoMayApply(StrEnum):
-    """Filter the search by the specified candidate designation."""
+    """Filter the search by the specified candidate designation.
+
+    `PUBLIC` finds jobs open to U.S. citizens and is the API's default. `STATUS` finds jobs open to current or former
+    federal employees, and `ALL` finds both. `ALL` and `STATUS` require separate authorization from USAJOBS, so a
+    standard API key may not return those jobs.
+    """
 
     ALL = "All"
     PUBLIC = "Public"
@@ -451,7 +456,7 @@ class SearchEndpoint(BaseModel):
             default=None,
             validation_alias=AliasChoices("who_may_apply", "WhoMayApply"),
             serialization_alias="WhoMayApply",
-            description="Issues a search to find hits based on the desired candidate designation. In this case, public will find jobs that U.S. citizens can apply for.",
+            description="Issues a search to find hits based on the desired candidate designation. In this case, public will find jobs that U.S. citizens can apply for. All and Status require separate authorization from USAJOBS; searches default to Public.",
             examples=["https://data.usajobs.gov/api/Search?WhoMayApply=public"],
         )
 
