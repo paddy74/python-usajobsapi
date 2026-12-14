@@ -75,7 +75,7 @@ class USAJobsClient:
 
     def __init__(
         self,
-        url: str | None = "https://data.usajobs.gov",
+        url: str = "https://data.usajobs.gov",
         ssl_verify: bool = True,
         timeout: float | None = 60,
         auth_user: str | None = None,
@@ -146,7 +146,11 @@ class USAJobsClient:
             )
 
         url = self._build_url(path)
-        headers = self.headers if add_auth else {}
+        headers = (
+            {key: value for key, value in self.headers.items() if value}
+            if add_auth
+            else {}
+        )
 
         # Send the request
         resp = self._session.request(
@@ -157,6 +161,8 @@ class USAJobsClient:
 
     def announcement_text(self, **kwargs) -> AnnouncementTextEndpoint.Response:
         """Query the [Announcement Text API](https://developer.usajobs.gov/api-reference/get-api-announcementtext).
+
+        This endpoint needs no credentials.
 
         :return: Deserialized announcement text response
         :rtype: AnnouncementTextEndpoint.Response
@@ -201,6 +207,8 @@ class USAJobsClient:
     def codelist(self, name: CodeListName | str, **kwargs) -> CodeListEndpoint.Response:
         """Query a [Code List API](https://developer.usajobs.gov/api-reference/code-lists) endpoint.
 
+        This endpoint needs no credentials.
+
         :param name: The code list to query, such as `CodeListName.HIRING_PATHS` or `"hiringpaths"`.
         :raises ValueError: If `name` is not a documented code list or the parameters are invalid.
         :return: The values of the requested code list.
@@ -217,6 +225,8 @@ class USAJobsClient:
 
     def search_jobs(self, **kwargs) -> SearchEndpoint.Response:
         """Query the [Job Search API](https://developer.usajobs.gov/api-reference/get-api-search).
+
+        This endpoint requires `auth_user` and `auth_key`.
 
         :return: Active job listings matching the search criteria.
         :rtype: SearchEndpoint.Response
@@ -299,7 +309,9 @@ class USAJobsClient:
             yield from resp.jobs()
 
     def historic_joa(self, **kwargs) -> HistoricJoaEndpoint.Response:
-        """Query the Historic JOAs API.
+        """Query the [Historic JOAs API](https://developer.usajobs.gov/api-reference/get-api-historicjoa).
+
+        This endpoint needs no credentials.
 
         :return: Deserialized historic job announcement response
         :rtype: HistoricJoaEndpoint.Response

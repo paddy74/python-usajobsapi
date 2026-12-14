@@ -223,3 +223,25 @@ def test_item_model_treats_null_collections_as_empty(
     assert item.hiring_paths == []
     assert item.job_categories == []
     assert item.position_locations == []
+
+
+def test_params_accept_api_parameter_names() -> None:
+    """Parameters can be given by their API names as well as field names."""
+
+    params = HistoricJoaEndpoint.Params.model_validate(
+        {"HiringAgencyCodes": "VALA", "StartPositionOpenDate": "2020-01-01"}
+    )
+
+    assert params.hiring_agency_codes == "VALA"
+    assert params.to_params() == {
+        "HiringAgencyCodes": "VALA",
+        "StartPositionOpenDate": "2020-01-01",
+    }
+
+
+def test_params_accept_integer_control_number() -> None:
+    """A control number may be passed as an integer, as the API returns it."""
+
+    params = HistoricJoaEndpoint.Params(usajobs_control_numbers=314527500)
+
+    assert params.to_params() == {"USAJOBSControlNumbers": "314527500"}
