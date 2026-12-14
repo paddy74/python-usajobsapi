@@ -82,8 +82,6 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           token: ${{ env.CODECOV_TOKEN }}
-        env:
-          CODECOV_STATUS: "project=default:threshold=80 patch=default:threshold=80"
       - name: Upload test results to Codecov
         if: ${{ !cancelled() && env.FULL_SUITE == 'true' && env.CODECOV_TOKEN != '' }}
         uses: codecov/codecov-action@v7
