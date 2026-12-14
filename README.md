@@ -49,15 +49,15 @@ uv add python-usajobsapi
 ### From source
 
 ```bash
-git clone https://github.com/your-username/python-usajobsapi.git
+git clone https://github.com/paddy74/python-usajobsapi.git
 cd python-usajobsapi
 pip install .
 ```
 
 ## Quickstart
 
-1. [Request USAJOBS API credentials](https://developer.usajobs.gov/APIRequest/Forms/DeveloperSignup) (Job Search API only).
-2. Instatiate the client (`USAJobsClient`) with your `User-Agent` (email) and API key.
+1. [Request USAJOBS API credentials](https://developer.usajobs.gov/apirequest/) (needed for the Job Search API only).
+2. Instantiate the client (`USAJobsClient`) with `auth_user` (the email registered for the key, sent as `User-Agent`) and `auth_key` (the API key).
 3. Perform a search:
 
 ```python
@@ -72,16 +72,43 @@ for job in response.jobs():
     print(job.details.position_title)
 ```
 
-### Pagination
-
 ### Handling pagination
 
-Use streaming helpers to to iterate through multiple pages or individual result items without needing to worry about pagination:
+Use streaming helpers to iterate through multiple pages or individual result items without needing to worry about pagination:
 
 ```python
 for job in client.search_jobs_items(keyword="cybersecurity", results_per_page=100):
     if "Remote" in (job.details.locations_display or ""):
         print(job.details.position_title, job.details.organization_name)
+```
+
+### Endpoints without credentials
+
+The Historic JOA, Announcement Text and Code List APIs do not require credentials:
+
+```python
+import datetime as dt
+
+from usajobsapi import USAJobsClient
+from usajobsapi.endpoints import CodeListName
+
+client = USAJobsClient()
+
+# Archived announcements, following continuation tokens across pages
+for joa in client.historic_joa_items(
+    hiring_agency_codes="VALA",
+    start_position_open_date=dt.date(2020, 1, 1),
+    end_position_open_date=dt.date(2020, 1, 31),
+):
+    print(joa.usajobs_control_number, joa.position_title)
+
+# Long text fields (summary, duties, qualifications, ...) of one announcement
+for text in client.announcement_text_items(usajobs_control_numbers="778462400"):
+    print(text.summary)
+
+# Enabled values of a code list
+for value in client.codelist(CodeListName.HIRING_PATHS).values():
+    print(value.code, value.value)
 ```
 
 ### Command Line Interface
