@@ -2,6 +2,50 @@
 
 <!-- version list -->
 
+## v1.1.0 (2026-12-13)
+
+### Bug Fixes
+
+- Correct search param validation and historic JOA parsing
+  ([`09131cc`](https://github.com/paddy74/python-usajobsapi/commit/09131cc84adde54889dae3681b7cce4b59315be0))
+
+### Build System
+
+- Require Python 3.14
+  ([`91ddc45`](https://github.com/paddy74/python-usajobsapi/commit/91ddc4567836a77fb0ce7dc2fe3bed5f9465068c))
+
+### Chores
+
+- Add git rules to AGENTS.md
+  ([`48b4200`](https://github.com/paddy74/python-usajobsapi/commit/48b420019419ada60eda4e778a2bc8a433b93ec8))
+
+- Apply ruff check fixes
+  ([`082597a`](https://github.com/paddy74/python-usajobsapi/commit/082597adc95e9ae2c53bfd929093a9fd564ce2ee))
+
+- Block .env reads by claude
+  ([`89047bd`](https://github.com/paddy74/python-usajobsapi/commit/89047bdc7f3bf969cf16d95b7964e7aacfbcd763))
+
+- **deps**: Upgrade dependencies
+  ([`713a12d`](https://github.com/paddy74/python-usajobsapi/commit/713a12dbdf7d1e0dbaa85c3571febfbc87f7912f))
+
+- **deps**: Upgrade dependeny locks
+  ([`6809b6e`](https://github.com/paddy74/python-usajobsapi/commit/6809b6e85b2b6bf9e0870dd8b7dcdc2669e40511))
+
+### Features
+
+- Add search response fields, codelist enums and clearer errors
+  ([`9adb345`](https://github.com/paddy74/python-usajobsapi/commit/9adb345d4dd9140a7b3cd8b98d73537daeb121af))
+
+### Testing
+
+- Add integration tests against live api
+  ([#41](https://github.com/paddy74/python-usajobsapi/pull/41),
+  [`145d383`](https://github.com/paddy74/python-usajobsapi/commit/145d383d373ca03ade05e79d41cc9443cd88b72d))
+
+- Create integration tests ([#41](https://github.com/paddy74/python-usajobsapi/pull/41),
+  [`145d383`](https://github.com/paddy74/python-usajobsapi/commit/145d383d373ca03ade05e79d41cc9443cd88b72d))
+
+
 ## v1.0.3 (2026-04-08)
 
 ### Bug Fixes
