@@ -13,7 +13,8 @@ the payload returned from the API.
 
 import datetime as dt
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, ClassVar
+from warnings import deprecated
 
 from pydantic import (
     AfterValidator,
@@ -29,7 +30,12 @@ from pydantic import (
 )
 
 from usajobsapi.endpoints._validators import isvalid_pay_grade
-from usajobsapi.utils import _dump_by_alias, _normalize_date, _normalize_response_bool
+from usajobsapi.utils import (
+    _dump_by_alias,
+    _normalize_date,
+    _normalize_response_bool,
+    _rename_deprecated_keys,
+)
 
 # Enums for query-params
 # ---
@@ -39,7 +45,7 @@ class SortField(StrEnum):
     """Sort the search by the specified field."""
 
     OPEN_DATE = "opendate"
-    CLOSED_DATE = "closedate"
+    CLOSE_DATE = "closedate"
     ORGANIZATION_NAME = "organizationname"
     JOB_TITLE = "jobtitle"
     POSITION_TITLE = "positiontitle"
@@ -52,6 +58,9 @@ class SortField(StrEnum):
     TITLE = "title"
     AGENCY = "agency"
     SALARY = "salary"
+
+    # Deprecated alias of CLOSE_DATE, kept for compatibility
+    CLOSED_DATE = "closedate"
 
 
 class SortDirection(StrEnum):
@@ -301,7 +310,7 @@ class SearchEndpoint(BaseModel):
             default_factory=list,
             alias="PositionScheduleTypeCode",
             description="Issues a search to find hits for jobs matching the specified job schedule. This field is also known as work schedule.",
-            examples=["https://data.usajobs.gov/api/Search?PositionSchedule=4"],
+            examples=["https://data.usajobs.gov/api/Search?PositionScheduleTypeCode=4"],
         )
         position_offering_type_codes: list[PositionOfferingTypeCode] = Field(
             default_factory=list,
@@ -309,7 +318,7 @@ class SearchEndpoint(BaseModel):
             description="Issues a search to find jobs within the specified type. This field is also known as Work Type.",
         )
 
-        organization: list[str] = Field(
+        organizations: list[str] = Field(
             default_factory=list,
             alias="Organization",
             description="Issues a search to find jobs for the specified agency using the Agency Subelement Code.",
@@ -326,7 +335,7 @@ class SearchEndpoint(BaseModel):
             ],
         )
 
-        travel_percentage: list[TravelPercentage] = Field(
+        travel_percentages: list[TravelPercentage] = Field(
             default_factory=list,
             alias="TravelPercentage",
             description="Issues a search to find hits for jobs matching the specified travel level.",
@@ -335,12 +344,12 @@ class SearchEndpoint(BaseModel):
                 "https://data.usajobs.gov/api/Search?TravelPercentage=7",
             ],
         )
-        relocation: bool | None = Field(
+        relocation_indicator: bool | None = Field(
             None,
             alias="RelocationIndicator",
             description="Issues a search to find hits for jobs matching the relocation filter.",
         )
-        security_clearance_required: list[SecurityClearance] = Field(
+        security_clearances: list[SecurityClearance] = Field(
             default_factory=list,
             alias="SecurityClearanceRequired",
             description="Issues a search to find hits for jobs matching the specified security clearance.",
@@ -434,12 +443,12 @@ class SearchEndpoint(BaseModel):
             ],
         )
 
-        salary_bucket: list[int] = Field(
+        salary_buckets: list[int] = Field(
             default_factory=list,
             alias="SalaryBucket",
             description="Issues a search that will find hits for salaries matching the grouping specified. Buckets are assigned based on salary ranges.",
         )
-        grade_bucket: list[int] = Field(
+        grade_buckets: list[int] = Field(
             default_factory=list,
             alias="GradeBucket",
             description="Issues a search that will find hits for grades that match the grouping specified.",
@@ -461,7 +470,7 @@ class SearchEndpoint(BaseModel):
             ],
         )
 
-        position_sensitivity: list[Annotated[int, Field(ge=1, le=7)]] = Field(
+        position_sensitivities: list[Annotated[int, Field(ge=1, le=7)]] = Field(
             default_factory=list,
             alias="PositionSensitivity",
             description="Issues a search that will find hits for jobs matching the position sensitivity and risk specified.",
@@ -474,6 +483,66 @@ class SearchEndpoint(BaseModel):
             description="Issues a search to find hits for jobs matching the remote filter.",
         )
 
+        # Deprecated names, kept for compatibility
+        _RENAMED: ClassVar[dict[str, str]] = {
+            "organization": "organizations",
+            "travel_percentage": "travel_percentages",
+            "relocation": "relocation_indicator",
+            "security_clearance_required": "security_clearances",
+            "salary_bucket": "salary_buckets",
+            "grade_bucket": "grade_buckets",
+            "position_sensitivity": "position_sensitivities",
+        }
+
+        @model_validator(mode="before")
+        @classmethod
+        def _accept_deprecated_names(cls, data: Any) -> Any:
+            """Accept the deprecated parameter names, warning when one is used."""
+
+            return _rename_deprecated_keys(cls, data, cls._RENAMED)
+
+        @property
+        @deprecated("Use `organizations` instead.")
+        def organization(self) -> list[str]:
+            """Deprecated alias of `organizations`."""
+            return self.organizations
+
+        @property
+        @deprecated("Use `travel_percentages` instead.")
+        def travel_percentage(self) -> list[TravelPercentage]:
+            """Deprecated alias of `travel_percentages`."""
+            return self.travel_percentages
+
+        @property
+        @deprecated("Use `relocation_indicator` instead.")
+        def relocation(self) -> bool | None:
+            """Deprecated alias of `relocation_indicator`."""
+            return self.relocation_indicator
+
+        @property
+        @deprecated("Use `security_clearances` instead.")
+        def security_clearance_required(self) -> list[SecurityClearance]:
+            """Deprecated alias of `security_clearances`."""
+            return self.security_clearances
+
+        @property
+        @deprecated("Use `salary_buckets` instead.")
+        def salary_bucket(self) -> list[int]:
+            """Deprecated alias of `salary_buckets`."""
+            return self.salary_buckets
+
+        @property
+        @deprecated("Use `grade_buckets` instead.")
+        def grade_bucket(self) -> list[int]:
+            """Deprecated alias of `grade_buckets`."""
+            return self.grade_buckets
+
+        @property
+        @deprecated("Use `position_sensitivities` instead.")
+        def position_sensitivity(self) -> list[int]:
+            """Deprecated alias of `position_sensitivities`."""
+            return self.position_sensitivities
+
         @model_validator(mode="after")
         def _radius_requires_location(self) -> SearchEndpoint.Params:
             """Only use radius filters when a location is provided."""
@@ -484,8 +553,8 @@ class SearchEndpoint(BaseModel):
         @field_validator(
             "position_schedule_type_codes",
             "position_offering_type_codes",
-            "travel_percentage",
-            "security_clearance_required",
+            "travel_percentages",
+            "security_clearances",
             mode="before",
         )
         @classmethod
@@ -599,17 +668,26 @@ class SearchEndpoint(BaseModel):
         name: str | None = Field(default=None, alias="Name")
         code: str | None = Field(default=None, alias="Code")
 
-    class PositionFormatDesc(BaseModel):
+    class PositionFormattedDescription(BaseModel):
         """Represents a quick summary of the job opportunity announcement."""
 
         content: str | None = Field(default=None, alias="Content")
         label: str | None = Field(default=None, alias="Label")
-        label_desc: str | None = Field(default=None, alias="LabelDescription")
+        label_description: str | None = Field(default=None, alias="LabelDescription")
+
+        @property
+        @deprecated("Use `label_description` instead.")
+        def label_desc(self) -> str | None:
+            """Deprecated alias of `label_description`."""
+            return self.label_description
+
+    # Deprecated alias of PositionFormattedDescription, kept for compatibility
+    PositionFormatDesc = PositionFormattedDescription
 
     class UserAreaDetails(BaseModel):
         """Represents metadata stored under the UserArea.Details field."""
 
-        duties: list[str] | None = Field(
+        major_duties: list[str] | None = Field(
             default=None,
             alias="MajorDuties",
             description="Description of the duties of the job.",
@@ -629,17 +707,17 @@ class SearchEndpoint(BaseModel):
             alias="Evaluations",
             description="Qualification requirements of the job opportunity.",
         )
-        how_apply: str | None = Field(
+        how_to_apply: str | None = Field(
             default=None,
             alias="HowToApply",
             description="Description of the steps to take to apply for the job opportunity.",
         )
-        what_next: str | None = Field(
+        what_to_expect_next: str | None = Field(
             default=None,
             alias="WhatToExpectNext",
             description="Description of what can be expected during the application process.",
         )
-        req_docs: str | None = Field(
+        required_documents: str | None = Field(
             default=None,
             alias="RequiredDocuments",
             description="Required documents when applying for the job opportunity.",
@@ -654,12 +732,12 @@ class SearchEndpoint(BaseModel):
             alias="BenefitsUrl",
             description="URL to view benefit details being offered.",
         )
-        other_info: str | None = Field(
+        other_information: str | None = Field(
             default=None,
             alias="OtherInformation",
             description="Additional information about the job opportunity.",
         )
-        key_reqs: list[str] = Field(
+        key_requirements: list[str] = Field(
             default_factory=list,
             alias="KeyRequirements",
             description="List of requirements for the job opportunity.",
@@ -687,12 +765,12 @@ class SearchEndpoint(BaseModel):
             description="Highest potential grade level for the job opportunity.",
         )
 
-        sub_agency: str | None = Field(
+        sub_agency_name: str | None = Field(
             default=None,
             alias="SubAgencyName",
-            description="SubAgencyName",
+            description="Name of the sub agency.",
         )
-        org_codes: str | None = Field(
+        organization_codes: str | None = Field(
             default=None,
             alias="OrganizationCodes",
             description="Organization codes separated by a slash (/).",
@@ -795,7 +873,11 @@ class SearchEndpoint(BaseModel):
         )
         preview_questionnaire_url: str | None = Field(
             default=None,
-            alias="PreviewQuestionnaireurl",
+            # The live API spells this key `PreviewQuestionnaireurl`
+            validation_alias=AliasChoices(
+                "PreviewQuestionnaireurl", "PreviewQuestionnaireUrl"
+            ),
+            serialization_alias="PreviewQuestionnaireUrl",
             description="URL to preview the assessment questionnaire.",
         )
         promotion_potential: str | None = Field(
@@ -871,6 +953,54 @@ class SearchEndpoint(BaseModel):
             """Coerce the API's `"True"`/`"False"` strings to `bool`; blank or unrecognized values become `None`."""
 
             return _normalize_response_bool(value)
+
+        @property
+        @deprecated("Use `major_duties` instead.")
+        def duties(self) -> list[str] | None:
+            """Deprecated alias of `major_duties`."""
+            return self.major_duties
+
+        @property
+        @deprecated("Use `how_to_apply` instead.")
+        def how_apply(self) -> str | None:
+            """Deprecated alias of `how_to_apply`."""
+            return self.how_to_apply
+
+        @property
+        @deprecated("Use `what_to_expect_next` instead.")
+        def what_next(self) -> str | None:
+            """Deprecated alias of `what_to_expect_next`."""
+            return self.what_to_expect_next
+
+        @property
+        @deprecated("Use `required_documents` instead.")
+        def req_docs(self) -> str | None:
+            """Deprecated alias of `required_documents`."""
+            return self.required_documents
+
+        @property
+        @deprecated("Use `other_information` instead.")
+        def other_info(self) -> str | None:
+            """Deprecated alias of `other_information`."""
+            return self.other_information
+
+        @property
+        @deprecated("Use `key_requirements` instead.")
+        def key_reqs(self) -> list[str]:
+            """Deprecated alias of `key_requirements`."""
+            return self.key_requirements
+
+        @property
+        @deprecated("Use `sub_agency_name` instead.")
+        def sub_agency(self) -> str | None:
+            """Deprecated alias of `sub_agency_name`."""
+            return self.sub_agency_name
+
+        @property
+        @deprecated("Use `organization_codes` instead.")
+        def org_codes(self) -> str | None:
+            """Deprecated alias of `organization_codes`."""
+            return self.organization_codes
 
     class UserArea(BaseModel):
         """Wrapper for additional USAJOBS metadata."""
@@ -977,7 +1107,9 @@ class SearchEndpoint(BaseModel):
             description="Last date applications will be accepted for the job opportunity",
         )
 
-        position_format_desc: list[SearchEndpoint.PositionFormatDesc] = Field(
+        position_formatted_descriptions: list[
+            SearchEndpoint.PositionFormattedDescription
+        ] = Field(
             default_factory=list,
             alias="PositionFormattedDescription",
             description="Provides quick summary of job opportunity.",
@@ -1017,6 +1149,14 @@ class SearchEndpoint(BaseModel):
             """Coerce date-like inputs to `datetime.date`."""
 
             return _normalize_date(value)
+
+        @property
+        @deprecated("Use `position_formatted_descriptions` instead.")
+        def position_format_desc(
+            self,
+        ) -> list[SearchEndpoint.PositionFormattedDescription]:
+            """Deprecated alias of `position_formatted_descriptions`."""
+            return self.position_formatted_descriptions
 
         def summary(self) -> str | None:
             """Helper method returning the most descriptive summary for the job."""
