@@ -101,6 +101,28 @@ def test_announcement_text_live_returns_text_records() -> None:
     assert first_item.summary
 
 
+def test_announcement_text_pages_live_follows_continuation_token() -> None:
+    """Announcement Text pagination should fetch a second, distinct page."""
+
+    client = USAJobsClient()
+    pages = list(
+        islice(
+            client.announcement_text_pages(
+                hiring_agency_codes="VALA",
+                start_position_open_date=dt.date(2020, 1, 1),
+                end_position_open_date=dt.date(2020, 3, 31),
+            ),
+            2,
+        )
+    )
+
+    assert len(pages) == 2
+    first_ids = {item.usajobs_control_number for item in pages[0].data}
+    second_ids = {item.usajobs_control_number for item in pages[1].data}
+    assert second_ids
+    assert first_ids.isdisjoint(second_ids)
+
+
 @pytest.mark.parametrize(
     "name",
     [
