@@ -22,6 +22,7 @@ class ACTIONS(StrEnum):
     TEXT = "announcementtext"
     SEARCH = "search"
     HISTORIC = "historicjoa"
+    CODELIST = "codelist"
 
 
 def _parse_json(value: str) -> dict[str, Any]:
@@ -69,6 +70,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="JSON-encoded parameters to pass to the selected endpoint.",
     )
     parser.add_argument(
+        "-l",
+        "--list",
+        dest="code_list",
+        default=None,
+        metavar="NAME",
+        help="Code list to query with the codelist action (e.g. hiringpaths).",
+    )
+    parser.add_argument(
         "--prettify", action="store_true", help="Prettify the JSON output."
     )
 
@@ -106,6 +115,20 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _query(client: USAJobsClient, args: argparse.Namespace) -> BaseModel | None:
+    """Call the client method that matches the parsed action and return its response."""
+    match args.action:
+        case ACTIONS.TEXT:
+            return client.announcement_text(**args.data)
+        case ACTIONS.SEARCH:
+            return client.search_jobs(**args.data)
+        case ACTIONS.HISTORIC:
+            return client.historic_joa(**args.data)
+        case ACTIONS.CODELIST:
+            return client.codelist(args.code_list, **args.data)
+    return None
+
+
 def main() -> None:
     """Run the CLI: parse arguments, query the selected endpoint and print the JSON response.
 
@@ -117,6 +140,8 @@ def main() -> None:
 
     parser = _build_parser()
     args = parser.parse_args()
+    if args.action == ACTIONS.CODELIST and not args.code_list:
+        parser.error("the codelist action requires -l/--list NAME")
 
     client = USAJobsClient(
         ssl_verify=args.ssl_verify,
@@ -129,14 +154,8 @@ def main() -> None:
     if not action:
         sys.exit(0)
 
-    resp: BaseModel | None = None
     try:
-        if action == ACTIONS.TEXT:
-            resp = client.announcement_text(**args.data)
-        elif action == ACTIONS.SEARCH:
-            resp = client.search_jobs(**args.data)
-        elif action == ACTIONS.HISTORIC:
-            resp = client.historic_joa(**args.data)
+        resp = _query(client, args)
     except (ValueError, requests.RequestException) as exc:
         # ValueError covers invalid parameters (pydantic) and missing credentials
         print(f"{pkg_title}: error: {exc}", file=sys.stderr)

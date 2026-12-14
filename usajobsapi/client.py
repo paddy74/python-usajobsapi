@@ -14,6 +14,8 @@ import requests
 
 from usajobsapi.endpoints import (
     AnnouncementTextEndpoint,
+    CodeListEndpoint,
+    CodeListName,
     HistoricJoaEndpoint,
     SearchEndpoint,
 )
@@ -195,6 +197,23 @@ class USAJobsClient:
         """
         for resp in self.announcement_text_pages(**kwargs):
             yield from resp.data
+
+    def codelist(self, name: CodeListName | str, **kwargs) -> CodeListEndpoint.Response:
+        """Query a [Code List API](https://developer.usajobs.gov/api-reference/code-lists) endpoint.
+
+        :param name: The code list to query, such as `CodeListName.HIRING_PATHS` or `"hiringpaths"`.
+        :raises ValueError: If `name` is not a documented code list or the parameters are invalid.
+        :return: The values of the requested code list.
+        :rtype: CodeListEndpoint.Response
+        """
+        path = CodeListEndpoint.path_for(name)
+        params = CodeListEndpoint.Params(**kwargs)
+        resp = self._request(
+            CodeListEndpoint.model_fields["METHOD"].default,
+            path,
+            params.to_params(),
+        )
+        return CodeListEndpoint.Response.model_validate(resp.json())
 
     def search_jobs(self, **kwargs) -> SearchEndpoint.Response:
         """Query the [Job Search API](https://developer.usajobs.gov/api-reference/get-api-search).
