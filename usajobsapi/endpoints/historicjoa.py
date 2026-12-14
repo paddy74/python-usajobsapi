@@ -198,6 +198,15 @@ class HistoricJoaEndpoint(BaseModel):
         )
 
         @field_validator(
+            "hiring_paths", "job_categories", "position_locations", mode="before"
+        )
+        @classmethod
+        def _null_list_to_empty(cls, value: list | None) -> list:
+            """Treat `null` list fields, which the live API returns, as empty lists."""
+
+            return [] if value is None else value
+
+        @field_validator(
             "telework_eligible",
             "security_clearance_required",
             "supervisory_status",

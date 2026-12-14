@@ -10,7 +10,7 @@ Bulk-retrieve the long text fields (summary, duties, qualifications, how to appl
 
 import datetime as dt
 
-from pydantic import AliasChoices, BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 
 from usajobsapi.endpoints.historicjoa import HistoricJoaEndpoint
 
@@ -97,6 +97,13 @@ class AnnouncementTextEndpoint(BaseModel):
             validation_alias=AliasChoices("jobCategories", "jobcategories"),
             serialization_alias="jobCategories",
         )
+
+        @field_validator("job_categories", mode="before")
+        @classmethod
+        def _null_list_to_empty(cls, value: list | None) -> list:
+            """Treat a `null` job category list, which the live API returns, as empty."""
+
+            return [] if value is None else value
 
     class Response(BaseModel):
         """Declarative definition of the endpoint's response object."""

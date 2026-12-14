@@ -206,3 +206,20 @@ def test_item_model_tolerates_unexpected_boolean_values(
     item = HistoricJoaEndpoint.Item.model_validate(payload)
 
     assert item.telework_eligible is None
+
+
+def test_item_model_treats_null_collections_as_empty(
+    historicjoa_response_payload,
+) -> None:
+    """`null` collection fields, as the live API can return, parse as empty lists."""
+
+    payload = dict(historicjoa_response_payload["data"][0])
+    for camel in ("hiringPaths", "jobCategories", "positionLocations"):
+        payload.pop(camel)
+        payload[camel.lower()] = None
+
+    item = HistoricJoaEndpoint.Item.model_validate(payload)
+
+    assert item.hiring_paths == []
+    assert item.job_categories == []
+    assert item.position_locations == []
