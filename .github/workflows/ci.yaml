@@ -35,7 +35,10 @@ jobs:
               - 'usajobsapi/**'
               - 'tests/**'
               - 'pyproject.toml'
+              - 'uv.lock'
               - '.github/workflows/ci.yaml'
+              - '.github/actions/**'
+              - '.github/codecov.yml'
 
   lint:
     name: Lint Python
