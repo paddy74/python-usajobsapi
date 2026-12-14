@@ -6,6 +6,7 @@ Use the high-level client to manage authentication headers and make strongly typ
 To execute a query, pair the [`USAJobsClient`][usajobsapi.client.USAJobsClient] with any of the endpoint payload models provided in the [`endpoints` module][usajobsapi.endpoints], such as [`SearchEndpoint.Params`][usajobsapi.endpoints.search.SearchEndpoint.Params].
 """
 
+import warnings
 from collections.abc import Callable, Iterator
 from typing import Any, Protocol
 from urllib.parse import urlparse
@@ -19,6 +20,10 @@ from usajobsapi.endpoints import (
     HistoricJoaEndpoint,
     SearchEndpoint,
 )
+from usajobsapi.utils import _WARNING_SKIP_PREFIXES
+
+# The Job Search API returns at most this many results for one query
+SEARCH_RESULT_LIMIT = 10_000
 
 
 class _TokenPagedResponse(Protocol):
@@ -68,6 +73,29 @@ def _paginate_by_token[R: _TokenPagedResponse](
 
         seen_tokens.add(next_token)
         token = next_token
+
+
+def _reached_search_result_limit(
+    page: int, results_per_page: int, total: int | None
+) -> bool:
+    """Return whether `page` reaches the Job Search result limit, warning if results are cut off.
+
+    :param page: The page just fetched.
+    :param results_per_page: Results per page.
+    :param total: Total results the API reported, if any.
+    :return: True if no further page can be requested.
+    """
+
+    if page * results_per_page < SEARCH_RESULT_LIMIT:
+        return False
+    if total and total > SEARCH_RESULT_LIMIT:
+        warnings.warn(
+            f"Job Search matched {total} results, but the API returns at most "
+            f"{SEARCH_RESULT_LIMIT} per query; narrow the search to get the rest.",
+            UserWarning,
+            skip_file_prefixes=_WARNING_SKIP_PREFIXES,
+        )
+    return True
 
 
 class USAJobsClient:
@@ -243,7 +271,11 @@ class USAJobsClient:
     def search_jobs_pages(self, **kwargs) -> Iterator[SearchEndpoint.Response]:
         """Yield Job Search pages, paginating to the next page.
 
-        This can handle fresh requests or continue requests from a given page number.
+        This can handle fresh requests or continue requests from a given page number. The API returns at most
+        `SEARCH_RESULT_LIMIT` (10,000) results for one query, so paging stops there, with a `UserWarning` if
+        more results matched.
+
+        :raises ValueError: If the starting page lies wholly past that limit.
 
         :yield: The response object for the given page number.
         :rtype: Iterator[SearchEndpoint.Response]
@@ -257,6 +289,14 @@ class USAJobsClient:
 
         # If not provided, then start at the first page
         current_page: int = page_number or 1
+        if (
+            results_per_page
+            and (current_page - 1) * results_per_page >= SEARCH_RESULT_LIMIT
+        ):
+            raise ValueError(
+                f"Page {current_page} starts past the Job Search API's limit of "
+                f"{SEARCH_RESULT_LIMIT} results per query."
+            )
 
         while True:
             call_kwargs = kwargs
@@ -290,6 +330,11 @@ class USAJobsClient:
             if (
                 total_result_count
                 and current_page * results_per_page >= total_result_count
+            ):
+                break
+
+            if _reached_search_result_limit(
+                current_page, results_per_page, total_result_count
             ):
                 break
 
