@@ -33,32 +33,68 @@ class HistoricJoaEndpoint(BaseModel):
         model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
         hiring_agency_codes: str | None = Field(
-            None, serialization_alias="HiringAgencyCodes"
+            default=None,
+            validation_alias=AliasChoices("hiring_agency_codes", "HiringAgencyCodes"),
+            serialization_alias="HiringAgencyCodes",
         )
         hiring_department_codes: str | None = Field(
-            None, serialization_alias="HiringDepartmentCodes"
+            default=None,
+            validation_alias=AliasChoices(
+                "hiring_department_codes", "HiringDepartmentCodes"
+            ),
+            serialization_alias="HiringDepartmentCodes",
         )
-        position_series: str | None = Field(None, serialization_alias="PositionSeries")
+        position_series: str | None = Field(
+            default=None,
+            validation_alias=AliasChoices("position_series", "PositionSeries"),
+            serialization_alias="PositionSeries",
+        )
         announcement_numbers: str | None = Field(
-            None, serialization_alias="AnnouncementNumbers"
+            default=None,
+            validation_alias=AliasChoices(
+                "announcement_numbers", "AnnouncementNumbers"
+            ),
+            serialization_alias="AnnouncementNumbers",
         )
-        usajobs_control_numbers: str | None = Field(
-            None, serialization_alias="USAJOBSControlNumbers"
+        usajobs_control_numbers: int | str | None = Field(
+            default=None,
+            validation_alias=AliasChoices(
+                "usajobs_control_numbers", "USAJOBSControlNumbers"
+            ),
+            serialization_alias="USAJOBSControlNumbers",
         )
         start_position_open_date: dt.date | None = Field(
-            default=None, serialization_alias="StartPositionOpenDate"
+            default=None,
+            validation_alias=AliasChoices(
+                "start_position_open_date", "StartPositionOpenDate"
+            ),
+            serialization_alias="StartPositionOpenDate",
         )
         end_position_open_date: dt.date | None = Field(
-            default=None, serialization_alias="EndPositionOpenDate"
+            default=None,
+            validation_alias=AliasChoices(
+                "end_position_open_date", "EndPositionOpenDate"
+            ),
+            serialization_alias="EndPositionOpenDate",
         )
         start_position_close_date: dt.date | None = Field(
-            default=None, serialization_alias="StartPositionCloseDate"
+            default=None,
+            validation_alias=AliasChoices(
+                "start_position_close_date", "StartPositionCloseDate"
+            ),
+            serialization_alias="StartPositionCloseDate",
         )
         end_position_close_date: dt.date | None = Field(
-            default=None, serialization_alias="EndPositionCloseDate"
+            default=None,
+            validation_alias=AliasChoices(
+                "end_position_close_date", "EndPositionCloseDate"
+            ),
+            serialization_alias="EndPositionCloseDate",
         )
         continuation_token: str | None = Field(
-            None, serialization_alias="continuationToken"
+            default=None,
+            validation_alias=AliasChoices("continuation_token", "continuationToken"),
+            serialization_alias="continuationToken",
         )
 
         def to_params(self) -> dict[str, str]:

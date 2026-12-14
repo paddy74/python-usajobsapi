@@ -497,3 +497,37 @@ def test_announcement_text_pages_duplicate_token(
     assert next(iterator)
     with pytest.raises(RuntimeError, match="Announcement Text pagination"):
         next(iterator)
+
+
+@pytest.mark.parametrize(
+    ("method", "args", "kwargs"),
+    [
+        ("historic_joa", (), {"hiring_agency_codes": "NASA"}),
+        ("announcement_text", (), {"hiring_agency_codes": "NASA"}),
+        ("codelist", ("hiringpaths",), {}),
+    ],
+)
+def test_unauthenticated_endpoints_never_send_credentials(
+    monkeypatch: pytest.MonkeyPatch, method: str, args: tuple, kwargs: dict
+) -> None:
+    """Endpoints that need no credentials do not send configured ones either."""
+
+    client = USAJobsClient(auth_user="name@example.com", auth_key="SECRET")
+    sent: dict[str, object] = {}
+
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, object]:
+            return {}
+
+    def fake_request(method, url, params=None, headers=None, timeout=None):
+        sent["headers"] = headers
+        return FakeResponse()
+
+    monkeypatch.setattr(client._session, "request", fake_request)
+
+    getattr(client, method)(*args, **kwargs)
+
+    assert sent["headers"] == {}
