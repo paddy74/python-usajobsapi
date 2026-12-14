@@ -30,6 +30,7 @@ Currently, the following endpoints are supported:
 - [Job Search API](https://developer.usajobs.gov/api-reference/get-api-search) (`/api/Search`)
 - [Historic JOA API](https://developer.usajobs.gov/api-reference/get-api-historicjoa) (`/api/HistoricJoa`)
 - [Announcement Text API](https://developer.usajobs.gov/api-reference/get-api-announcementtext) (`/api/HistoricJoa/AnnouncementText`)
+- [Code List APIs](https://developer.usajobs.gov/api-reference/code-lists) (`/api/codelist/<name>`)
 
 ## Installation
 
@@ -94,6 +95,7 @@ The first argument maps to a specific endpoint:
 | `announcementtext` | Announcement Text `/api/historicjoa/announcementtext` |
 | `search`           | Job Search `/api/search`                              |
 | `historicjoa`      | Historic JOA `/api/historicjoa`                       |
+| `codelist`         | Code List `/api/codelist/<name>` (select with `-l`)   |
 
 Query parameters are supplied with `-d/--data` as a JSON object:
 
@@ -102,6 +104,8 @@ usajobsapi search \
   --user-agent "you@example.com" \
   --auth-key "$USAJOBS_API_KEY" \
   -d '{"keyword": "data scientist", "results_per_page": 5}'
+
+usajobsapi codelist -l hiringpaths --prettify
 ```
 
 ## Developer Guide

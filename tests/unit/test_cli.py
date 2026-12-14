@@ -60,6 +60,9 @@ class FakeClient:
     def historic_joa(self, **kwargs: Any) -> DummyResponse:
         return self._respond("historic_joa", kwargs)
 
+    def codelist(self, name: str, **kwargs: Any) -> DummyResponse:
+        return self._respond("codelist", {"name": name, **kwargs})
+
 
 @pytest.fixture()
 def fake_client(monkeypatch: pytest.MonkeyPatch) -> type[FakeClient]:
@@ -254,3 +257,51 @@ def test_main_reports_errors_without_traceback(
     captured = capfd.readouterr()
     assert captured.out == ""
     assert captured.err.strip() == f"{cli.pkg_title}: error: {error}"
+
+
+def test_main_codelist_passes_list_name(
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    fake_client: type[FakeClient],
+) -> None:
+    """The codelist action should forward the -l/--list name and the JSON params."""
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "prog",
+            cli.ACTIONS.CODELIST.value,
+            "-l",
+            "hiringpaths",
+            "-d",
+            json.dumps({"last_modified": "2024-01-01"}),
+        ],
+        raising=False,
+    )
+
+    cli.main()
+
+    capfd.readouterr()
+    instance = fake_client.instances[-1]
+    assert instance.calls[-1] == (
+        "codelist",
+        {"name": "hiringpaths", "last_modified": "2024-01-01"},
+    )
+
+
+def test_main_codelist_requires_list_name(
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    fake_client: type[FakeClient],
+) -> None:
+    """The codelist action without -l/--list should exit with a usage error."""
+    monkeypatch.setattr(
+        sys, "argv", ["prog", cli.ACTIONS.CODELIST.value], raising=False
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+
+    assert exc.value.code == 2
+    assert "-l/--list" in capfd.readouterr().err
+    assert all(not instance.calls for instance in fake_client.instances)

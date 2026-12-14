@@ -8,6 +8,7 @@ import pytest
 import requests
 
 from usajobsapi.client import USAJobsClient
+from usajobsapi.endpoints.codelist import CodeListName
 from usajobsapi.endpoints.search import (
     HiringPath,
     MissionCriticalTag,
@@ -98,6 +99,28 @@ def test_announcement_text_live_returns_text_records() -> None:
     assert first_item.usajobs_control_number > 0
     assert first_item.hiring_agency_code == "NV19"
     assert first_item.summary
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        CodeListName.HIRING_PATHS,
+        CodeListName.AGENCY_SUBELEMENTS,
+        CodeListName.COUNTRY_SUBDIVISIONS,
+        CodeListName.LOCATION_EXPANSIONS,
+    ],
+)
+def test_codelist_live_returns_values(name: CodeListName) -> None:
+    """Code list requests should parse without authentication."""
+
+    response = USAJobsClient().codelist(name)
+
+    assert response.date_generated is not None
+    values = response.values(include_disabled=True)
+    assert response.values()
+    assert all(v.code for v in values)
+    assert all(v.last_modified is not None for v in values)
+    assert all(v.is_disabled is not None for v in values)
 
 
 def test_search_jobs_live_parses_echoed_search_parameters(
