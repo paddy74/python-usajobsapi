@@ -94,6 +94,8 @@ testpaths = ["tests"]
 
 [tool.pytest_env]
 env_files = [".env"]
+# Variables already set in the environment take precedence over .env
+env_files_skip_if_set = true
 
 [tool.coverage.run]
 branch = true
