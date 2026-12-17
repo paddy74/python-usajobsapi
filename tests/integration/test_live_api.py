@@ -15,7 +15,6 @@ from usajobsapi.endpoints.search import (
     PositionOfferingTypeCode,
     PositionScheduleType,
     RateIntervalCode,
-    SecurityClearance,
     TravelPercentage,
 )
 
@@ -157,7 +156,8 @@ def test_search_jobs_live_parses_echoed_search_parameters(
         pay_grade_low="7",
         pay_grade_high="15",
         travel_percentages=[0, 1],
-        security_clearances=[0, 1, 2],
+        supervisory_status=False,
+        sort_field="opendate",
         hiring_paths=["public"],
         relocation_indicator=False,
         fields="Full",
@@ -245,7 +245,6 @@ def test_historic_joa_pages_live_follows_continuation_token() -> None:
     [
         ("travelpercentages", TravelPercentage),
         ("positionscheduletypes", PositionScheduleType),
-        ("securityclearances", SecurityClearance),
         ("positionofferingtypes", PositionOfferingTypeCode),
         ("remunerationrateintervalcodes", RateIntervalCode),
         ("missioncriticalcodes", MissionCriticalTag),
