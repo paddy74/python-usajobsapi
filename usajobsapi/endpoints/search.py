@@ -68,7 +68,7 @@ class SortDirection(StrEnum):
 class WhoMayApply(StrEnum):
     """Filter the search by the specified candidate designation.
 
-    `PUBLIC` finds jobs open to U.S. citizens and is the API's default. `STATUS` finds jobs open to current or former
+    `PUBLIC` finds jobs open to U.S. citizens. `STATUS` finds jobs open to current or former
     federal employees, and `ALL` finds both. `ALL` and `STATUS` require separate authorization from USAJOBS, so a
     standard API key may not return those jobs.
     """
@@ -432,7 +432,7 @@ class SearchEndpoint(BaseModel):
             default=None,
             validation_alias=AliasChoices("who_may_apply", "WhoMayApply"),
             serialization_alias="WhoMayApply",
-            description="Issues a search to find hits based on the desired candidate designation. In this case, public will find jobs that U.S. citizens can apply for. All and Status require separate authorization from USAJOBS; searches default to Public.",
+            description="Issues a search to find hits based on the desired candidate designation. In this case, public will find jobs that U.S. citizens can apply for. All and Status require separate authorization from USAJOBS.",
             examples=["https://data.usajobs.gov/api/Search?WhoMayApply=public"],
         )
 
@@ -552,7 +552,6 @@ class SearchEndpoint(BaseModel):
         """Represents the job grade (e.g. GS) tied to the posting."""
 
         code: str | None = Field(default=None, alias="Code")
-        current_grade: str | None = Field(default=None, alias="CurrentGrade")
 
     class PositionSchedule(BaseModel):
         """Represents the work schedule for the position."""
@@ -599,10 +598,31 @@ class SearchEndpoint(BaseModel):
         """Represents a structured job location entry."""
 
         name: str | None = Field(default=None, alias="LocationName")
-        code: str | None = Field(default=None, alias="LocationCode")
-        country_code: str | None = Field(default=None, alias="CountryCode")
-        state_code: str | None = Field(default=None, alias="CountrySubDivisionCode")
-        city_name: str | None = Field(default=None, alias="CityName")
+        address_line: str | None = Field(
+            default=None,
+            alias="AddressLine",
+            description="Office or facility at the location.",
+            examples=["Grand Coulee Power Office"],
+        )
+        # The API sends names, not code-list codes, under these `*Code` keys
+        country_name: str | None = Field(
+            default=None,
+            alias="CountryCode",
+            description="Country name: a `Value` of the USAJOBS Countries code list (`/api/codelist/countries`), not its `Code`.",
+            examples=["United States"],
+        )
+        state_name: str | None = Field(
+            default=None,
+            alias="CountrySubDivisionCode",
+            description="State or other country subdivision name: a `Value` of the USAJOBS CountrySubdivisions code list (`/api/codelist/countrysubdivisions`), not its `Code`.",
+            examples=["Washington", "District of Columbia"],
+        )
+        city_name: str | None = Field(
+            default=None,
+            alias="CityName",
+            description="City with its state or subdivision.",
+            examples=["Grand Coulee, Washington"],
+        )
         latitude: float | None = Field(default=None, alias="Latitude")
         longitude: float | None = Field(default=None, alias="Longitude")
 
@@ -1086,6 +1106,12 @@ class SearchEndpoint(BaseModel):
             alias="IsRadialSearch",
             description="Was a radial search performed.",
         )
+        resolved_location: list[str] = Field(
+            default_factory=list,
+            alias="ResolvedLocation",
+            description="Locations the API matched for a LocationName search.",
+            examples=[["Washington, District of Columbia"]],
+        )
         refiners: dict[str, list[SearchEndpoint.Refinement]] = Field(
             default_factory=dict,
             alias="Refiners",
@@ -1125,7 +1151,7 @@ class SearchEndpoint(BaseModel):
         params: SearchEndpoint.Params | None = Field(
             default=None,
             alias="SearchParameters",
-            description="Query parameters echoed by the API, or `None` if the echo cannot be parsed.",
+            description="Query parameters echoed by the API, or `None` if the echo cannot be parsed. The live API sends an empty object (December 2026), so this is usually an empty `Params`.",
         )
 
         @field_validator("params", mode="wrap")

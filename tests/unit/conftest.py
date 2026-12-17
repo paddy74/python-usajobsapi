@@ -21,16 +21,16 @@ _DEFAULT_SEARCH_RESULT_ITEM: dict[str, Any] = {
         "PositionLocation": [
             {
                 "LocationName": "Houston, Texas",
-                "LocationCode": "TX1234",
-                "CountryCode": "US",
-                "CountrySubDivisionCode": "TX",
+                "AddressLine": "Johnson Space Center",
+                "CountryCode": "United States",
+                "CountrySubDivisionCode": "Texas",
                 "CityName": "Houston",
                 "Latitude": "29.7604",
                 "Longitude": "-95.3698",
             }
         ],
         "JobCategory": [{"Code": "0801", "Name": "General Engineering"}],
-        "JobGrade": [{"Code": "GS", "CurrentGrade": "12"}],
+        "JobGrade": [{"Code": "GS"}],
         "PositionSchedule": [{"Code": "1", "Name": "Full-time"}],
         "PositionOfferingType": [{"Code": "15317", "Name": "Permanent"}],
         "MinimumRange": 50000.0,
