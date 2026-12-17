@@ -9,7 +9,6 @@ from usajobsapi.endpoints.search import (
     RateIntervalCode,
     SearchEndpoint,
     SecurityClearance,
-    SortField,
     TravelPercentage,
 )
 
@@ -401,99 +400,33 @@ class TestSearchEndpointResponses:
         assert resp.jobs()
 
 
-class TestDeprecatedNames:
-    """Renamed fields keep working under their old names, with a warning."""
+class TestFieldNames:
+    """Parameters accept their field name or the API's name, and nothing else."""
 
     @pytest.mark.parametrize(
-        ("old", "new", "value"),
+        "old",
         [
-            ("organization", "organizations", ["TR"]),
-            (
-                "travel_percentage",
-                "travel_percentages",
-                [TravelPercentage.NOT_REQUIRED],
-            ),
-            ("relocation", "relocation_indicator", True),
-            (
-                "security_clearance_required",
-                "security_clearances",
-                [SecurityClearance.SECRET],
-            ),
-            ("salary_bucket", "salary_buckets", [25]),
-            ("grade_bucket", "grade_buckets", [12]),
-            ("position_sensitivity", "position_sensitivities", [1]),
+            "organization",
+            "travel_percentage",
+            "relocation",
+            "security_clearance_required",
+            "salary_bucket",
+            "grade_bucket",
+            "position_sensitivity",
         ],
     )
-    def test_params_accept_deprecated_names(self, old, new, value):
-        """Old parameter names map to the new field and still read back."""
+    def test_params_reject_removed_names(self, old):
+        """Names removed in 2.0 are rejected as unknown fields."""
 
-        with pytest.warns(DeprecationWarning, match=f"'{old}' is deprecated"):
-            params = SearchEndpoint.Params(**{old: value})
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+            SearchEndpoint.Params.model_validate({old: ["x"]})
 
-        assert getattr(params, new) == value
-        with pytest.warns(DeprecationWarning, match=f"`{new}`"):
-            assert getattr(params, old) == value
-
-    def test_params_reject_old_and_new_name_together(self):
-        """Passing both spellings of one parameter is an error."""
-
-        with pytest.raises(ValidationError, match="Pass only one of"):
-            SearchEndpoint.Params.model_validate(
-                {"organization": ["TR"], "organizations": ["AG"]}
-            )
-
-    def test_api_aliases_emit_no_warning(self, recwarn):
-        """Parsing by API alias, as the echoed SearchParameters do, warns nothing."""
+    def test_params_accept_api_alias(self):
+        """Parsing by API alias, as the echoed SearchParameters do, works."""
 
         params = SearchEndpoint.Params.model_validate({"Organization": ["TR"]})
 
         assert params.organizations == ["TR"]
-        assert not [w for w in recwarn if w.category is DeprecationWarning]
-
-    @pytest.mark.parametrize(
-        ("old", "new", "key", "value"),
-        [
-            ("duties", "major_duties", "MajorDuties", ["Lead"]),
-            ("how_apply", "how_to_apply", "HowToApply", "Apply online"),
-            ("what_next", "what_to_expect_next", "WhatToExpectNext", "Interview"),
-            ("req_docs", "required_documents", "RequiredDocuments", "Resume"),
-            ("other_info", "other_information", "OtherInformation", "None"),
-            ("key_reqs", "key_requirements", "KeyRequirements", ["Citizenship"]),
-            ("sub_agency", "sub_agency_name", "SubAgencyName", "Civil Division"),
-            ("org_codes", "organization_codes", "OrganizationCodes", "DJ/DJ02"),
-        ],
-    )
-    def test_user_area_details_deprecated_attributes(self, old, new, key, value):
-        """Old attribute names on `UserAreaDetails` return the renamed field."""
-
-        details = SearchEndpoint.UserAreaDetails.model_validate({key: value})
-
-        assert getattr(details, new) == value
-        with pytest.warns(DeprecationWarning, match=f"`{new}`"):
-            assert getattr(details, old) == value
-
-    def test_formatted_description_deprecated_names(self):
-        """The old class, field and descriptor names still resolve."""
-
-        assert (
-            SearchEndpoint.PositionFormatDesc
-            is SearchEndpoint.PositionFormattedDescription
-        )
-        descriptor = SearchEndpoint.JOADescriptor.model_validate(
-            {"PositionFormattedDescription": [{"LabelDescription": "Teaser"}]}
-        )
-        description = descriptor.position_formatted_descriptions[0]
-
-        assert description.label_description == "Teaser"
-        with pytest.warns(DeprecationWarning):
-            assert descriptor.position_format_desc == [description]
-        with pytest.warns(DeprecationWarning):
-            assert description.label_desc == "Teaser"
-
-    def test_sort_field_close_date_alias(self):
-        """`SortField.CLOSED_DATE` is an alias of `SortField.CLOSE_DATE`."""
-
-        assert SortField.CLOSED_DATE is SortField.CLOSE_DATE
 
     @pytest.mark.parametrize(
         "key", ["PreviewQuestionnaireurl", "PreviewQuestionnaireUrl"]
