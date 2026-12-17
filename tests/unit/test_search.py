@@ -156,12 +156,14 @@ class TestSearchEndpointResponses:
         assert len(summary.details.locations) == 1
         location = summary.details.locations[0]
         assert location.city_name == "Houston"
-        assert location.state_code == "TX"
+        assert location.address_line == "Johnson Space Center"
+        assert location.country_name == "United States"
+        assert location.state_name == "Texas"
         assert location.latitude == pytest.approx(29.7604)
         assert location.longitude == pytest.approx(-95.3698)
 
         assert summary.details.job_categories[0].code == "0801"
-        assert summary.details.job_grades[0].current_grade == "12"
+        assert summary.details.job_grades[0].code == "GS"
         assert summary.details.position_schedules[0].name == "Full-time"
         assert summary.details.position_offerings[0].code == "15317"
 
@@ -351,7 +353,8 @@ class TestSearchEndpointResponses:
                 "SearchResultItems": [],
                 "UserArea": {
                     "NumberOfPages": "7",
-                    "IsRadialSearch": False,
+                    "IsRadialSearch": True,
+                    "ResolvedLocation": ["Washington, District of Columbia"],
                     "Refiners": {
                         "Organization": [
                             {
@@ -368,10 +371,24 @@ class TestSearchEndpointResponses:
 
         assert result.user_area is not None
         assert result.user_area.number_of_pages == 7
-        assert result.user_area.is_radial_search is False
+        assert result.user_area.is_radial_search is True
+        assert result.user_area.resolved_location == [
+            "Washington, District of Columbia"
+        ]
         refinement = result.user_area.refiners["Organization"][0]
         assert refinement.name == "Air Force"
         assert refinement.count == 12
+
+    def test_response_parses_empty_search_parameters(self, search_response_payload):
+        """The live API's empty SearchParameters echo parses to an empty `Params`."""
+
+        payload = dict(search_response_payload)
+        payload["SearchParameters"] = {}
+
+        resp = SearchEndpoint.Response.model_validate(payload)
+
+        assert resp.params is not None
+        assert resp.params.to_params() == {}
 
     def test_response_tolerates_unparseable_search_parameters(
         self, search_response_payload
