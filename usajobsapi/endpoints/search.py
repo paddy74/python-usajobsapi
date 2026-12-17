@@ -13,8 +13,7 @@ the payload returned from the API.
 
 import datetime as dt
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar
-from warnings import deprecated
+from typing import Annotated, Any
 
 from pydantic import (
     AfterValidator,
@@ -34,7 +33,6 @@ from usajobsapi.utils import (
     _dump_by_alias,
     _normalize_date,
     _normalize_response_bool,
-    _rename_deprecated_keys,
 )
 
 # Enums for query-params
@@ -58,9 +56,6 @@ class SortField(StrEnum):
     TITLE = "title"
     AGENCY = "agency"
     SALARY = "salary"
-
-    # Deprecated alias of CLOSE_DATE, kept for compatibility
-    CLOSED_DATE = "closedate"
 
 
 class SortDirection(StrEnum):
@@ -534,66 +529,6 @@ class SearchEndpoint(BaseModel):
             description="Issues a search to find hits for jobs matching the remote filter.",
         )
 
-        # Deprecated names, kept for compatibility
-        _RENAMED: ClassVar[dict[str, str]] = {
-            "organization": "organizations",
-            "travel_percentage": "travel_percentages",
-            "relocation": "relocation_indicator",
-            "security_clearance_required": "security_clearances",
-            "salary_bucket": "salary_buckets",
-            "grade_bucket": "grade_buckets",
-            "position_sensitivity": "position_sensitivities",
-        }
-
-        @model_validator(mode="before")
-        @classmethod
-        def _accept_deprecated_names(cls, data: Any) -> Any:
-            """Accept the deprecated parameter names, warning when one is used."""
-
-            return _rename_deprecated_keys(cls, data, cls._RENAMED)
-
-        @property
-        @deprecated("Use `organizations` instead.")
-        def organization(self) -> list[str]:
-            """Deprecated alias of `organizations`."""
-            return self.organizations
-
-        @property
-        @deprecated("Use `travel_percentages` instead.")
-        def travel_percentage(self) -> list[TravelPercentage]:
-            """Deprecated alias of `travel_percentages`."""
-            return self.travel_percentages
-
-        @property
-        @deprecated("Use `relocation_indicator` instead.")
-        def relocation(self) -> bool | None:
-            """Deprecated alias of `relocation_indicator`."""
-            return self.relocation_indicator
-
-        @property
-        @deprecated("Use `security_clearances` instead.")
-        def security_clearance_required(self) -> list[SecurityClearance]:
-            """Deprecated alias of `security_clearances`."""
-            return self.security_clearances
-
-        @property
-        @deprecated("Use `salary_buckets` instead.")
-        def salary_bucket(self) -> list[int]:
-            """Deprecated alias of `salary_buckets`."""
-            return self.salary_buckets
-
-        @property
-        @deprecated("Use `grade_buckets` instead.")
-        def grade_bucket(self) -> list[int]:
-            """Deprecated alias of `grade_buckets`."""
-            return self.grade_buckets
-
-        @property
-        @deprecated("Use `position_sensitivities` instead.")
-        def position_sensitivity(self) -> list[int]:
-            """Deprecated alias of `position_sensitivities`."""
-            return self.position_sensitivities
-
         @model_validator(mode="after")
         def _radius_requires_location(self) -> SearchEndpoint.Params:
             """Only use radius filters when a location is provided."""
@@ -725,15 +660,6 @@ class SearchEndpoint(BaseModel):
         content: str | None = Field(default=None, alias="Content")
         label: str | None = Field(default=None, alias="Label")
         label_description: str | None = Field(default=None, alias="LabelDescription")
-
-        @property
-        @deprecated("Use `label_description` instead.")
-        def label_desc(self) -> str | None:
-            """Deprecated alias of `label_description`."""
-            return self.label_description
-
-    # Deprecated alias of PositionFormattedDescription, kept for compatibility
-    PositionFormatDesc = PositionFormattedDescription
 
     class UserAreaDetails(BaseModel):
         """Represents metadata stored under the UserArea.Details field."""
@@ -1005,54 +931,6 @@ class SearchEndpoint(BaseModel):
 
             return _normalize_response_bool(value)
 
-        @property
-        @deprecated("Use `major_duties` instead.")
-        def duties(self) -> list[str] | None:
-            """Deprecated alias of `major_duties`."""
-            return self.major_duties
-
-        @property
-        @deprecated("Use `how_to_apply` instead.")
-        def how_apply(self) -> str | None:
-            """Deprecated alias of `how_to_apply`."""
-            return self.how_to_apply
-
-        @property
-        @deprecated("Use `what_to_expect_next` instead.")
-        def what_next(self) -> str | None:
-            """Deprecated alias of `what_to_expect_next`."""
-            return self.what_to_expect_next
-
-        @property
-        @deprecated("Use `required_documents` instead.")
-        def req_docs(self) -> str | None:
-            """Deprecated alias of `required_documents`."""
-            return self.required_documents
-
-        @property
-        @deprecated("Use `other_information` instead.")
-        def other_info(self) -> str | None:
-            """Deprecated alias of `other_information`."""
-            return self.other_information
-
-        @property
-        @deprecated("Use `key_requirements` instead.")
-        def key_reqs(self) -> list[str]:
-            """Deprecated alias of `key_requirements`."""
-            return self.key_requirements
-
-        @property
-        @deprecated("Use `sub_agency_name` instead.")
-        def sub_agency(self) -> str | None:
-            """Deprecated alias of `sub_agency_name`."""
-            return self.sub_agency_name
-
-        @property
-        @deprecated("Use `organization_codes` instead.")
-        def org_codes(self) -> str | None:
-            """Deprecated alias of `organization_codes`."""
-            return self.organization_codes
-
     class UserArea(BaseModel):
         """Wrapper for additional USAJOBS metadata."""
 
@@ -1200,14 +1078,6 @@ class SearchEndpoint(BaseModel):
             """Coerce date-like inputs to `datetime.date`."""
 
             return _normalize_date(value)
-
-        @property
-        @deprecated("Use `position_formatted_descriptions` instead.")
-        def position_format_desc(
-            self,
-        ) -> list[SearchEndpoint.PositionFormattedDescription]:
-            """Deprecated alias of `position_formatted_descriptions`."""
-            return self.position_formatted_descriptions
 
         def summary(self) -> str | None:
             """Helper method returning the most descriptive summary for the job."""
