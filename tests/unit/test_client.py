@@ -552,19 +552,18 @@ def test_search_jobs_pages_stops_at_result_limit(
     monkeypatch.setattr(USAJobsClient, "search_jobs", fake_search)
 
     client = USAJobsClient()
-    with pytest.warns(UserWarning, match="matched 25000 results"):
+    with pytest.warns(UserWarning, match="limit of 10000 results"):
         pages = list(client.search_jobs_pages(keyword="x", results_per_page=500))
 
     assert len(pages) == SEARCH_RESULT_LIMIT // 500
 
 
-def test_search_jobs_pages_no_warning_when_all_results_fit(
+def test_search_jobs_pages_warns_at_capped_total(
     monkeypatch: pytest.MonkeyPatch,
-    recwarn: pytest.WarningsRecorder,
     make_search_response_payload,
     make_search_result_item,
 ) -> None:
-    """Reaching exactly the limit, with nothing left over, does not warn."""
+    """A total of exactly 10,000, the API's cap, warns that more may match."""
 
     def fake_search(self, **call_kwargs):
         return SearchEndpoint.Response.model_validate(
@@ -577,9 +576,36 @@ def test_search_jobs_pages_no_warning_when_all_results_fit(
 
     monkeypatch.setattr(USAJobsClient, "search_jobs", fake_search)
 
-    pages = list(USAJobsClient().search_jobs_pages(keyword="x", results_per_page=500))
+    with pytest.warns(UserWarning, match="more may match"):
+        pages = list(
+            USAJobsClient().search_jobs_pages(keyword="x", results_per_page=500)
+        )
 
     assert len(pages) == SEARCH_RESULT_LIMIT // 500
+
+
+def test_search_jobs_pages_no_warning_below_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    recwarn: pytest.WarningsRecorder,
+    make_search_response_payload,
+    make_search_result_item,
+) -> None:
+    """A total under the limit whose last page reaches it does not warn."""
+
+    def fake_search(self, **call_kwargs):
+        return SearchEndpoint.Response.model_validate(
+            make_search_response_payload(
+                items=[make_search_result_item(matched_object_id=call_kwargs["page"])],
+                count=500,
+                total=9_800,
+            )
+        )
+
+    monkeypatch.setattr(USAJobsClient, "search_jobs", fake_search)
+
+    pages = list(USAJobsClient().search_jobs_pages(keyword="x", results_per_page=500))
+
+    assert len(pages) == 20
     assert not [w for w in recwarn if issubclass(w.category, UserWarning)]
 
 
