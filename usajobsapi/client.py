@@ -22,7 +22,7 @@ from usajobsapi.endpoints import (
 )
 from usajobsapi.utils import _WARNING_SKIP_PREFIXES
 
-# The Job Search API returns at most this many results for one query
+# The Job Search API returns at most this many results for one query, and reports at most this many as its total
 SEARCH_RESULT_LIMIT = 10_000
 
 
@@ -78,7 +78,9 @@ def _paginate_by_token[R: _TokenPagedResponse](
 def _reached_search_result_limit(
     page: int, results_per_page: int, total: int | None
 ) -> bool:
-    """Return whether `page` reaches the Job Search result limit, warning if results are cut off.
+    """Return whether `page` reaches the Job Search result limit, warning if results may be cut off.
+
+    The API caps its reported total at the limit, so a total at the limit means at least that many results matched.
 
     :param page: The page just fetched.
     :param results_per_page: Results per page.
@@ -88,10 +90,10 @@ def _reached_search_result_limit(
 
     if page * results_per_page < SEARCH_RESULT_LIMIT:
         return False
-    if total and total > SEARCH_RESULT_LIMIT:
+    if total is None or total >= SEARCH_RESULT_LIMIT:
         warnings.warn(
-            f"Job Search matched {total} results, but the API returns at most "
-            f"{SEARCH_RESULT_LIMIT} per query; narrow the search to get the rest.",
+            f"Job Search stopped at the API's limit of {SEARCH_RESULT_LIMIT} results per query; "
+            "more may match. Narrow the search to get the rest.",
             UserWarning,
             skip_file_prefixes=_WARNING_SKIP_PREFIXES,
         )
@@ -272,8 +274,9 @@ class USAJobsClient:
         """Yield Job Search pages, paginating to the next page.
 
         This can handle fresh requests or continue requests from a given page number. The API returns at most
-        `SEARCH_RESULT_LIMIT` (10,000) results for one query, so paging stops there, with a `UserWarning` if
-        more results matched.
+        `SEARCH_RESULT_LIMIT` (10,000) results for one query and reports at most that many as the total, so paging
+        stops there, with a `UserWarning` that more results may match. A search matching exactly 10,000 results
+        also warns, as the API cannot tell it apart from a larger one.
 
         :raises ValueError: If the starting page lies wholly past that limit.
 
@@ -325,16 +328,17 @@ class USAJobsClient:
             if results_per_page is None:
                 results_per_page = page_results_count
 
-            # Break if there are no more pages
+            # Break at the result limit first, which warns when results may be cut off
             total_result_count = search_result.result_total
-            if (
-                total_result_count
-                and current_page * results_per_page >= total_result_count
+            if _reached_search_result_limit(
+                current_page, results_per_page, total_result_count
             ):
                 break
 
-            if _reached_search_result_limit(
-                current_page, results_per_page, total_result_count
+            # Break if there are no more pages
+            if (
+                total_result_count
+                and current_page * results_per_page >= total_result_count
             ):
                 break
 
