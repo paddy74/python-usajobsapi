@@ -131,19 +131,6 @@ class PositionScheduleType(StrEnum):
     MULTIPLE_SCHEDULES = "6"
 
 
-class SecurityClearance(StrEnum):
-    """Security clearance codes (enabled values from `/api/codelist/securityclearances`)."""
-
-    NOT_REQUIRED = "0"
-    CONFIDENTIAL = "1"
-    SECRET = "2"
-    TOP_SECRET = "3"
-    SENSITIVE_COMPARTMENTED_INFORMATION = "4"
-    Q_ACCESS_AUTHORIZATION = "5"
-    L_ACCESS_AUTHORIZATION = "7"
-    OTHER = "8"
-
-
 class PositionOfferingTypeCode(StrEnum):
     """Appointment type codes (enabled values from `/api/codelist/positionofferingtypes`)."""
 
@@ -223,7 +210,12 @@ class SearchEndpoint(BaseModel):
     PATH: str = "/api/search"
 
     class Params(BaseModel):
-        """Declarative definition of the endpoint's query parameters."""
+        """Declarative definition of the endpoint's query parameters.
+
+        The API documents `SalaryBucket`, `GradeBucket`, `SecurityClearanceRequired` and `PositionSensitivity`, but in
+        live testing (December 2026) none of them changed the results in any documented format, so they are not
+        offered here. The API ignores unknown query parameters without an error.
+        """
 
         model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
@@ -372,23 +364,12 @@ class SearchEndpoint(BaseModel):
             serialization_alias="RelocationIndicator",
             description="Issues a search to find hits for jobs matching the relocation filter.",
         )
-        security_clearances: list[SecurityClearance] = Field(
-            default_factory=list,
-            validation_alias=AliasChoices(
-                "security_clearances", "SecurityClearanceRequired"
-            ),
-            serialization_alias="SecurityClearanceRequired",
-            description="Issues a search to find hits for jobs matching the specified security clearance.",
-            examples=[
-                "https://data.usajobs.gov/api/Search?SecurityClearanceRequired=1"
-            ],
-        )
 
-        supervisory_status: str | None = Field(
+        supervisory_status: bool | None = Field(
             default=None,
             validation_alias=AliasChoices("supervisory_status", "SupervisoryStatus"),
             serialization_alias="SupervisoryStatus",
-            description="Issues a search to find hits for jobs matching the specified supervisory status.",
+            description="Issues a search to find hits for jobs that are (`True`) or are not (`False`) supervisory positions.",
         )
 
         days_since_posted: Annotated[
@@ -413,7 +394,7 @@ class SearchEndpoint(BaseModel):
             default=None,
             validation_alias=AliasChoices("sort_field", "SortField"),
             serialization_alias="SortField",
-            description="Issues a search that will be sorted by the specified field.",
+            description="Issues a search that will be sorted by the specified field. Sent alone, the API ignores it, so the direction defaults to ascending.",
             examples=[
                 "https://data.usajobs.gov/api/Search?PositionTitle=Electrical&SortField=PositionTitle"
             ],
@@ -422,7 +403,7 @@ class SearchEndpoint(BaseModel):
             default=None,
             validation_alias=AliasChoices("sort_direction", "SortDirection"),
             serialization_alias="SortDirection",
-            description="Issues a search that will be sorted by the SortField specified, in the direction specified.",
+            description="Issues a search that will be sorted by the SortField specified, in the direction specified. Requires `sort_field`.",
         )
 
         page: Annotated[
@@ -475,21 +456,7 @@ class SearchEndpoint(BaseModel):
             description="Issues a search that will return the minimum fields or maximum number of fields in the job. Min returns only the job summary.",
             examples=[
                 "https://data.usajobs.gov/api/Search?TravelPercentage=7&Fields=full",
-                "https://data.usajobs.gov/api/Search?SecurityClearanceRequired=1&Fields=full",
             ],
-        )
-
-        salary_buckets: list[int] = Field(
-            default_factory=list,
-            validation_alias=AliasChoices("salary_buckets", "SalaryBucket"),
-            serialization_alias="SalaryBucket",
-            description="Issues a search that will find hits for salaries matching the grouping specified. Buckets are assigned based on salary ranges.",
-        )
-        grade_buckets: list[int] = Field(
-            default_factory=list,
-            validation_alias=AliasChoices("grade_buckets", "GradeBucket"),
-            serialization_alias="GradeBucket",
-            description="Issues a search that will find hits for grades that match the grouping specified.",
         )
 
         hiring_paths: list[HiringPath] = Field(
@@ -512,22 +479,19 @@ class SearchEndpoint(BaseModel):
             ],
         )
 
-        position_sensitivities: list[Annotated[int, Field(ge=1, le=7)]] = Field(
-            default_factory=list,
-            validation_alias=AliasChoices(
-                "position_sensitivities", "PositionSensitivity"
-            ),
-            serialization_alias="PositionSensitivity",
-            description="Issues a search that will find hits for jobs matching the position sensitivity and risk specified.",
-            examples=["https://data.usajobs.gov/api/Search?PositionSensitivity=1"],
-        )
-
         remote_indicator: bool | None = Field(
             default=None,
             validation_alias=AliasChoices("remote_indicator", "RemoteIndicator"),
             serialization_alias="RemoteIndicator",
             description="Issues a search to find hits for jobs matching the remote filter.",
         )
+
+        @model_validator(mode="after")
+        def _sort_direction_requires_field(self) -> SearchEndpoint.Params:
+            """Reject a sort direction without a sort field, which the API ignores."""
+            if self.sort_direction is not None and self.sort_field is None:
+                raise ValueError("SortDirection requires a SortField.")
+            return self
 
         @model_validator(mode="after")
         def _radius_requires_location(self) -> SearchEndpoint.Params:
@@ -540,7 +504,6 @@ class SearchEndpoint(BaseModel):
             "position_schedule_type_codes",
             "position_offering_type_codes",
             "travel_percentages",
-            "security_clearances",
             mode="before",
         )
         @classmethod
@@ -566,8 +529,15 @@ class SearchEndpoint(BaseModel):
             return v
 
         def to_params(self) -> dict[str, str]:
-            """Return the serialized query-parameter dictionary."""
-            return _dump_by_alias(self)
+            """Return the serialized query-parameter dictionary.
+
+            A sort field is sent with an ascending direction when none is given, because the API ignores a SortField
+            sent without a SortDirection.
+            """
+            params = _dump_by_alias(self)
+            if self.sort_field is not None and self.sort_direction is None:
+                params["SortDirection"] = SortDirection.ASC.value
+            return params
 
     # Response shapes
     # ---

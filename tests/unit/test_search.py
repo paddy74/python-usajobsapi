@@ -8,7 +8,8 @@ from usajobsapi.endpoints.search import (
     PositionScheduleType,
     RateIntervalCode,
     SearchEndpoint,
-    SecurityClearance,
+    SortDirection,
+    SortField,
     TravelPercentage,
 )
 
@@ -51,13 +52,6 @@ class TestSearchEndpointParams:
                 ["2", TravelPercentage.OCCASIONAL],
                 "2;1",
             ),
-            ("security_clearances", "SecurityClearanceRequired", [1, 3], "1;3"),
-            (
-                "security_clearances",
-                "SecurityClearanceRequired",
-                [SecurityClearance.SECRET],
-                "2",
-            ),
             (
                 "position_schedule_type_codes",
                 "PositionScheduleTypeCode",
@@ -82,7 +76,6 @@ class TestSearchEndpointParams:
                 [MissionCriticalTag.STEM, "08", "NatSec"],
                 "07;08;NatSec",
             ),
-            ("position_sensitivities", "PositionSensitivity", [1, 7], "1;7"),
         ],
     )
     def test_bounded_int_list_params_serialize(self, field, alias, values, expected):
@@ -98,16 +91,11 @@ class TestSearchEndpointParams:
             ("travel_percentages", [9]),
             ("travel_percentages", [3]),
             ("travel_percentages", [4]),
-            ("security_clearances", [-1]),
-            ("security_clearances", [6]),
-            ("security_clearances", [9]),
             ("position_schedule_type_codes", [0]),
             ("position_schedule_type_codes", [True]),
             ("position_offering_type_codes", [15324]),
             ("position_offering_type_codes", [1]),
             ("hiring_paths", ["fed"]),
-            ("position_sensitivities", [0]),
-            ("position_sensitivities", [8]),
         ],
     )
     def test_bounded_int_list_params_reject_out_of_range(self, field, values):
@@ -400,6 +388,64 @@ class TestSearchEndpointResponses:
         assert resp.jobs()
 
 
+class TestLiveBehaviour:
+    """Parameters follow what the live API does with them."""
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "salary_buckets",
+            "grade_buckets",
+            "security_clearances",
+            "position_sensitivities",
+        ],
+    )
+    def test_ignored_filters_are_not_offered(self, field):
+        """Filters the API ignores are not parameters."""
+
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+            SearchEndpoint.Params.model_validate({field: [1]})
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [(True, "True"), (False, "False"), ("true", "True"), ("false", "False")],
+    )
+    def test_supervisory_status_is_bool(self, value, expected):
+        """Supervisory status takes a bool, or the strings "true" and "false"."""
+
+        params = SearchEndpoint.Params(supervisory_status=value)
+
+        assert params.to_params() == {"SupervisoryStatus": expected}
+
+    def test_supervisory_status_rejects_other_values(self):
+        """Values the API answers with HTTP 400 are rejected."""
+
+        with pytest.raises(ValidationError):
+            SearchEndpoint.Params.model_validate({"supervisory_status": "2"})
+
+    def test_sort_field_alone_sends_ascending(self):
+        """A sort field alone is sent with an ascending direction."""
+
+        params = SearchEndpoint.Params(sort_field=SortField.OPEN_DATE)
+
+        assert params.to_params() == {"SortField": "opendate", "SortDirection": "Asc"}
+
+    def test_sort_field_keeps_given_direction(self):
+        """An explicit direction is sent unchanged."""
+
+        params = SearchEndpoint.Params(
+            sort_field=SortField.SALARY_MIN, sort_direction=SortDirection.DESC
+        )
+
+        assert params.to_params() == {"SortField": "salarymin", "SortDirection": "Desc"}
+
+    def test_sort_direction_requires_field(self):
+        """A direction without a field is rejected."""
+
+        with pytest.raises(ValidationError, match="SortDirection requires a SortField"):
+            SearchEndpoint.Params(sort_direction=SortDirection.ASC)
+
+
 class TestFieldNames:
     """Parameters accept their field name or the API's name, and nothing else."""
 
@@ -416,7 +462,7 @@ class TestFieldNames:
         ],
     )
     def test_params_reject_removed_names(self, old):
-        """Names removed in 2.0 are rejected as unknown fields."""
+        """Removed names are rejected as unknown fields."""
 
         with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
             SearchEndpoint.Params.model_validate({old: ["x"]})
