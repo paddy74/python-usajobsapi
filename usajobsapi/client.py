@@ -239,7 +239,9 @@ class USAJobsClient:
         for resp in self.announcement_text_pages(**kwargs):
             yield from resp.data
 
-    def codelist(self, name: CodeListName | str, **kwargs) -> CodeListEndpoint.Response:
+    def codelist(
+        self, name: CodeListName | str, /, **kwargs
+    ) -> CodeListEndpoint.Response:
         """Query a [Code List API](https://developer.usajobs.gov/api-reference/code-lists) endpoint.
 
         This endpoint needs no credentials.

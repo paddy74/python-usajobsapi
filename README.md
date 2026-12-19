@@ -124,13 +124,11 @@ The first argument maps to a specific endpoint:
 | `historicjoa`      | Historic JOA `/api/historicjoa`                       |
 | `codelist`         | Code List `/api/codelist/<name>` (select with `-l`)   |
 
-Query parameters are supplied with `-d/--data` as a JSON object:
+Query parameters are supplied with `-d/--data` as a JSON object. Job Search credentials are read from the `USAJOBS_USER_AGENT` and `USAJOBS_API_KEY` environment variables, or given with `--user-agent` and `--auth-key`:
 
 ```bash
-usajobsapi search \
-  --user-agent "you@example.com" \
-  --auth-key "$USAJOBS_API_KEY" \
-  -d '{"keyword": "data scientist", "results_per_page": 5}'
+export USAJOBS_USER_AGENT="you@example.com" USAJOBS_API_KEY="..."
+usajobsapi search -d '{"keyword": "data scientist", "results_per_page": 5}'
 
 usajobsapi codelist -l hiringpaths --prettify
 ```
