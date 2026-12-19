@@ -2,6 +2,129 @@
 
 <!-- version list -->
 
+## v2.0.0 (2026-12-19)
+
+### Bug Fixes
+
+- Parse null collection fields from the Historic JOA API
+  ([`c65fa6c`](https://github.com/paddy74/python-usajobsapi/commit/c65fa6c9bb8ad0d612ab2deef6f47377c7e4e21b))
+
+- Pass ssl_verify to HTTP requests
+  ([`87448e9`](https://github.com/paddy74/python-usajobsapi/commit/87448e9e4fd20f91daff43890ecc2367a41b6af0))
+
+- Tolerate blank response bools and decode tokens once
+  ([`3f10682`](https://github.com/paddy74/python-usajobsapi/commit/3f106822ba53d4ca56f6d0a55367d6dad5599a68))
+
+- Warn when Job Search paging reaches the 10,000-result cap
+  ([`443955c`](https://github.com/paddy74/python-usajobsapi/commit/443955c98d61decde1b80fc267851544a99726c6))
+
+- **cli**: Read credentials from the environment and remove dead code
+  ([`47296b7`](https://github.com/paddy74/python-usajobsapi/commit/47296b7346975fd7b2be1131802542066914d585))
+
+### Build System
+
+- Complete package metadata and trim the sdist
+  ([`5216b59`](https://github.com/paddy74/python-usajobsapi/commit/5216b59a6065af3d5e1ec340a43f9883c330bd4a))
+
+### Chores
+
+- Block creating or pushing claude/* branches
+  ([`78ec14d`](https://github.com/paddy74/python-usajobsapi/commit/78ec14d3f46e6d3731dd914118f30ef2b107d390))
+
+- Remove dead Discussions link from issue form
+  ([`0b8b46c`](https://github.com/paddy74/python-usajobsapi/commit/0b8b46c50884817c22fecbd7d9372a8d64c48ffc))
+
+### Continuous Integration
+
+- Check pushes locally and block fast-forward promotions
+  ([`f9a4486`](https://github.com/paddy74/python-usajobsapi/commit/f9a4486eeab728285e3be41540ed84aa0d34baf4))
+
+- Enforce commit and merge rules from AGENTS.md
+  ([`4fbf187`](https://github.com/paddy74/python-usajobsapi/commit/4fbf187eab484f67958a3750a214f16d16ab80a9))
+
+- Gate releases on tests, redeploy docs, harden workflows
+  ([`a2094ee`](https://github.com/paddy74/python-usajobsapi/commit/a2094eea62fbd7781ab064ccbbe68c3443ed30c6))
+
+- Replace Renovate with Dependabot version updates
+  ([`43f893e`](https://github.com/paddy74/python-usajobsapi/commit/43f893e4c2e9bb493c72307e86780fc366cd2723))
+
+- Restore Codecov reporting and set 80% status targets
+  ([`80cff7d`](https://github.com/paddy74/python-usajobsapi/commit/80cff7d48c1f08af089756168bfa8b057c89c7cd))
+
+- Run CI on dev branches and harden workflows
+  ([`68959a1`](https://github.com/paddy74/python-usajobsapi/commit/68959a18fe39a5b541bdc9d81ded25aa12e71aba))
+
+- Run tests when the lock file or CI setup changes
+  ([`13479c7`](https://github.com/paddy74/python-usajobsapi/commit/13479c775a5594e5458345e4600d0a7e48100aad))
+
+### Documentation
+
+- Back-merge main whenever it has commits dev lacks
+  ([`77cd674`](https://github.com/paddy74/python-usajobsapi/commit/77cd674f22432a8a7fd99e86354961d781d5dcfe))
+
+- Fetch main before the back-merge check and print only a count
+  ([`c9787c2`](https://github.com/paddy74/python-usajobsapi/commit/c9787c217cd12ca034f6263ef9bce6f99d02bd75))
+
+- Fix "Edit on GitHub" links
+  ([`cbb1994`](https://github.com/paddy74/python-usajobsapi/commit/cbb1994b48305bb06527fcc094f87fae058fae12))
+
+- Fix README links and typos, add no-credential examples
+  ([`5a9b41a`](https://github.com/paddy74/python-usajobsapi/commit/5a9b41a494a435a328718fa59ac2cb6825da330b))
+
+- Note that WhoMayApply All and Status need authorization
+  ([`131a990`](https://github.com/paddy74/python-usajobsapi/commit/131a990b87bdeedc7095ec66ab9c629f790395c1))
+
+- Tighten Search parameter docs and README accuracy
+  ([`3f62a45`](https://github.com/paddy74/python-usajobsapi/commit/3f62a4541129207099912b2c4b4f973e85cbad2b))
+
+### Features
+
+- Accept API parameter names for Historic JOA queries
+  ([`4750243`](https://github.com/paddy74/python-usajobsapi/commit/475024385747921bb3ef88ec78784db6009a584a))
+
+- Align Search parameters with the live API
+  ([`a9705be`](https://github.com/paddy74/python-usajobsapi/commit/a9705bec0917fd80914886a74a1abbaa8d9391c2))
+
+- Let type checkers accept Search parameter field names
+  ([`c3a9777`](https://github.com/paddy74/python-usajobsapi/commit/c3a97777210ab20104cdbd885c3d559832e11a9a))
+
+- Match Search response models to live data
+  ([`92b4db2`](https://github.com/paddy74/python-usajobsapi/commit/92b4db2f7bc04bc61f74f978d1aac9caed201403))
+
+- Stop Job Search paging at the API's 10,000-result limit
+  ([`2f07e4a`](https://github.com/paddy74/python-usajobsapi/commit/2f07e4ad82ab064a8c516e169b71a48be6e509f2))
+
+- Use consistent names in the Search models
+  ([`1875433`](https://github.com/paddy74/python-usajobsapi/commit/1875433a474858e5fd485baaf285ea74350ce04e))
+
+### Refactoring
+
+- Remove deprecated names
+  ([`5dd32c3`](https://github.com/paddy74/python-usajobsapi/commit/5dd32c33ff00f75ad1edf42db12b835c7b3e1f03))
+
+- Simplify endpoint constants, helpers and the client
+  ([`1a6f3ae`](https://github.com/paddy74/python-usajobsapi/commit/1a6f3ae946c9f5b014bf9bf7ca83e2218d6e12b1))
+
+### Testing
+
+- Let exported variables override .env values
+  ([`5e10b2f`](https://github.com/paddy74/python-usajobsapi/commit/5e10b2f15e1bc39bfd537ea4a9ce533f70f8e72a))
+
+- Mark live API tests and remove duplicate tests
+  ([`462db65`](https://github.com/paddy74/python-usajobsapi/commit/462db651e3371373033fbd459aefe8b4e342003f))
+
+### Breaking Changes
+
+- JobLocation.country_code, state_code and code, and JobGrade.current_grade are removed; use
+  country_name and state_name.
+
+- Next_token() and PagingMeta.continuation_token return the URL-encoded token as the API sent it, no
+  longer decoded.
+
+- The endpoint METHOD attribute is removed and PATH is a class variable. USAJobsClient._request
+  takes no method argument.
+
+
 ## v1.1.0 (2026-12-13)
 
 ### Bug Fixes
