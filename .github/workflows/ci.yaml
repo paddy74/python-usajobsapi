@@ -24,8 +24,10 @@ jobs:
       test: ${{ steps.filter.outputs.test }}
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         with:
           # On push, compare with the previous commit on the same branch.
@@ -45,7 +47,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/python-init
       - name: Run commit hooks
         run: uv run prek run --all-files --hook-stage manual
@@ -62,7 +66,9 @@ jobs:
       FULL_SUITE: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/python-init
       - name: Run unit tests
@@ -82,12 +88,12 @@ jobs:
 
       - name: Upload coverage to Codecov
         if: ${{ !cancelled() && env.FULL_SUITE == 'true' && env.CODECOV_TOKEN != '' }}
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
         with:
           token: ${{ env.CODECOV_TOKEN }}
       - name: Upload test results to Codecov
         if: ${{ !cancelled() && env.FULL_SUITE == 'true' && env.CODECOV_TOKEN != '' }}
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
         with:
           token: ${{ env.CODECOV_TOKEN }}
           report_type: test_results

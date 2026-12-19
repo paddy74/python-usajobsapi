@@ -8,7 +8,7 @@ updates:
       interval: weekly
       day: tuesday
     cooldown:
-      default-days: 3
+      default-days: 7
     commit-message:
       prefix: build
       prefix-development: chore
@@ -29,7 +29,7 @@ updates:
       interval: weekly
       day: tuesday
     cooldown:
-      default-days: 3
+      default-days: 7
     commit-message:
       prefix: ci
       include: scope
@@ -43,7 +43,7 @@ updates:
       interval: weekly
       day: tuesday
     cooldown:
-      default-days: 3
+      default-days: 7
     commit-message:
       prefix: chore
       include: scope

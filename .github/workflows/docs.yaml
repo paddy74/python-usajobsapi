@@ -1,9 +1,5 @@
 name: Publish docs to GitHub Pages
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 on:
   push:
     # on change to watched file(s)
@@ -18,9 +14,12 @@ on:
       - SECURITY.md
   pull_request:
     branches: [main] # PR verification only (base=main)
-  release:
-    types:
-      - published
+  workflow_call: # from the release workflow, after a release
+    inputs:
+      ref:
+        description: "Branch, tag, or SHA to deploy"
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       ref:
@@ -37,9 +36,14 @@ jobs:
     if: github.event_name == 'pull_request'
     name: Build docs
     runs-on: ubuntu-latest
+    concurrency:
+      group: docs-${{ github.ref }}
+      cancel-in-progress: true
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/python-init
 
       - name: Build MkDocs site
@@ -48,23 +52,16 @@ jobs:
       - uses: ./.github/actions/python-post
 
   publish:
-    # on release, push to main, or manual dispatch
+    # on push to main, after a release, or manual dispatch
     if: >-
       github.repository == 'paddy74/python-usajobsapi' &&
-      (
-        (
-          github.event_name == 'release' &&
-          github.event.release.prerelease == false &&
-          github.event.release.draft == false
-        ) ||
-        (
-          github.event_name == 'push' &&
-          github.ref == 'refs/heads/main'
-        ) ||
-        github.event_name == 'workflow_dispatch'
-      )
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     name: Publish docs
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       contents: read
       pages: write
@@ -74,43 +71,14 @@ jobs:
       url: ${{ steps.deploy-pages.outputs.page_url }}
 
     steps:
-      - name: Check out release tag
-        if: github.event_name == 'release'
-        uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-          ref: ${{ github.event.release.tag_name }}
-
-      - name: Check out branch
-        if: github.event_name == 'push'
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Resolve dispatch ref
-        if: github.event_name == 'workflow_dispatch'
-        id: dispatch-ref
-        run: |
-          ref="$DISPATCH_REF"
-          if [ -z "$ref" ]; then
-            if [ -n "$GITHUB_REF" ]; then
-              ref="$GITHUB_REF"
-            else
-              ref="$GITHUB_SHA"
-            fi
-          fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-        env:
-          DISPATCH_REF: ${{ github.event.inputs.ref }}
-      - name: Check out dispatch ref
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          ref: ${{ steps.dispatch-ref.outputs.ref }}
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Setup GitHub Pages
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
 
       - uses: ./.github/actions/python-init
       - name: Build static site
@@ -118,10 +86,10 @@ jobs:
       - uses: ./.github/actions/python-post
 
       - name: Upload site artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: site
 
       - name: Deploy to GitHub Pages
         id: deploy-pages
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

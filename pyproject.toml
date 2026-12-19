@@ -73,7 +73,6 @@ docs = [
 ]
 
 [tool.semantic_release]
-build_command = "python -m pip install uv && uv build"
 version_variables = ["usajobsapi/_version.py:__version__"]
 commit_message = "chore: release v{version}"
 
