@@ -1,6 +1,5 @@
 __author__ = "Patrick Young"
 __copyright__ = "2025, Patrick Young"
-__email__ = "patrick@youngweb.site"
-__license__ = "GPL3"
+__license__ = "GPL-3.0-or-later"
 __title__ = "python-usajobsapi"
 __version__ = "1.1.0"

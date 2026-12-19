@@ -140,7 +140,7 @@ usajobsapi codelist -l hiringpaths --prettify
 Set up a development environment with [`uv`](https://docs.astral.sh/uv/):
 
 ```bash
-uv sync --all-extras --all-groups
+uv sync --all-groups
 uv run pytest tests
 uv run ruff check
 uv run ruff format
@@ -195,7 +195,7 @@ The software design architecture prioritizes composability and strong typing, en
 
 ## License
 
-Distributed under the [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). See [LICENSE](LICENSE) for details.
+Distributed under the [GNU General Public License](https://www.gnu.org/licenses/gpl-3.0.en.html), version 3 or (at your option) any later version. See [LICENSE](https://github.com/paddy74/python-usajobsapi/blob/main/LICENSE) for details.
 
 ## Contact
 

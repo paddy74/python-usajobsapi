@@ -26,6 +26,8 @@ jobs:
       - uses: ./.github/actions/python-init
       - name: Build sdist and wheel
         run: uv build
+      - name: Check the wheel is marked as typed
+        run: unzip -l dist/*.whl | grep -q 'usajobsapi/py.typed'
       - uses: ./.github/actions/python-post
 
   # Publish releases on changes to main
