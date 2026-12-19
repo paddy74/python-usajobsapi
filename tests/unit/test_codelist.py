@@ -211,3 +211,11 @@ def test_client_codelist_rejects_unknown_name_without_request(
 
     with pytest.raises(ValueError, match="Unknown code list"):
         USAJobsClient().codelist("bogus")
+
+
+def test_params_accept_api_name() -> None:
+    """`last_modified` also accepts the API's `lastmodified` name."""
+
+    params = CodeListEndpoint.Params.model_validate({"lastmodified": "2017-01-01"})
+
+    assert params.to_params() == {"lastmodified": "2017-01-01"}

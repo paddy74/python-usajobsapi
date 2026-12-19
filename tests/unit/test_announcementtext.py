@@ -73,16 +73,16 @@ def test_item_treats_null_job_categories_as_empty(make_announcementtext_item) ->
     assert item.job_categories == []
 
 
-def test_response_next_token_decodes_token(
+def test_response_next_token(
     make_announcementtext_response_payload,
 ) -> None:
-    """The response should expose the decoded continuation token."""
+    """The response exposes the continuation token as the API returns it."""
 
     resp = AnnouncementTextEndpoint.Response.model_validate(
         make_announcementtext_response_payload(continuation_token="abc%3D%3D")
     )
 
-    assert resp.next_token() == "abc=="
+    assert resp.next_token() == "abc%3D%3D"
     assert len(resp.data) == 1
 
 

@@ -501,3 +501,58 @@ class TestFieldNames:
 
         assert details.preview_questionnaire_url == "https://x"
         assert "PreviewQuestionnaireUrl" in details.model_dump(by_alias=True)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "BargainingUnitStatus",
+        "BenefitsDisplayDefaultText",
+        "DrugTestRequired",
+        "FinancialDisclosure",
+        "Relocation",
+        "RemoteIndicator",
+        "TeleworkEligible",
+        "WithinArea",
+    ],
+)
+def test_user_area_details_blank_bools_are_none(field: str) -> None:
+    """A blank boolean in a response becomes `None` instead of failing the response."""
+
+    details = SearchEndpoint.UserAreaDetails.model_validate({field: ""})
+
+    assert details.model_dump(by_alias=True)[field] is None
+
+
+def test_params_accept_zero_max_salary() -> None:
+    """Both salary bounds accept zero."""
+
+    params = SearchEndpoint.Params(remuneration_min=0, remuneration_max=0)
+
+    assert params.to_params() == {
+        "RemunerationMinimumAmount": "0",
+        "RemunerationMaximumAmount": "0",
+    }
+
+
+def test_params_reject_negative_max_salary() -> None:
+    """The maximum salary must not be negative."""
+
+    with pytest.raises(ValidationError):
+        SearchEndpoint.Params(remuneration_max=-1)
+
+
+@pytest.mark.parametrize("raw", ["", None])
+def test_blank_radial_search_flags_become_none(raw) -> None:
+    """Blank radial-search flags parse as `None` at both levels."""
+
+    assert (
+        SearchEndpoint.UserArea.model_validate({"IsRadialSearch": raw}).is_radial_search
+        is None
+    )
+    assert (
+        SearchEndpoint.SearchResultUserArea.model_validate(
+            {"IsRadialSearch": raw}
+        ).is_radial_search
+        is None
+    )

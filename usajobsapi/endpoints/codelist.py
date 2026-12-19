@@ -12,7 +12,7 @@ import datetime as dt
 from enum import StrEnum
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from usajobsapi.utils import _dump_by_alias, _normalize_date, _normalize_response_bool
 
@@ -93,6 +93,7 @@ class CodeListEndpoint(BaseModel):
 
         last_modified: dt.date | None = Field(
             default=None,
+            validation_alias=AliasChoices("last_modified", "lastmodified"),
             serialization_alias="lastmodified",
             description="Only return values modified on or after this date.",
         )

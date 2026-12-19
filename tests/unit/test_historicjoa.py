@@ -152,19 +152,21 @@ def test_response_next_token_when_paging_missing() -> None:
     assert response.next_token() is None
 
 
-def test_response_next_token_decodes_url_encoded_token() -> None:
-    """The API returns URL-encoded tokens; next_token must decode them to avoid double-encoding."""
+@pytest.mark.parametrize(
+    ("token", "decoded"),
+    [("abc%2Bdef%3D%3D", "abc+def=="), ("abc%2525def", "abc%25def")],
+)
+def test_continuation_token_is_decoded_once(token: str, decoded: str) -> None:
+    """The API's URL-encoded token is decoded exactly once on its way back, so it is not double-encoded or over-decoded."""
 
     response = HistoricJoaEndpoint.Response.model_validate(
-        {"paging": {"metadata": {"continuationToken": "abc%2Bdef%3D%3D"}}, "data": []}
+        {"paging": {"metadata": {"continuationToken": token}}, "data": []}
     )
 
-    assert response.next_token() == "abc+def=="
-    assert response.paging is not None
-    assert response.paging.metadata.continuation_token == "abc+def=="
+    assert response.next_token() == token
     assert HistoricJoaEndpoint.Params.model_validate(
         {"continuation_token": response.next_token()}
-    ).to_params() == {"continuationToken": "abc+def=="}
+    ).to_params() == {"continuationToken": decoded}
 
 
 def test_item_model_parses_live_api_key_spellings(historicjoa_response_payload) -> None:

@@ -95,6 +95,7 @@ class HistoricJoaEndpoint(BaseModel):
             default=None,
             validation_alias=AliasChoices("continuation_token", "continuationToken"),
             serialization_alias="continuationToken",
+            description="URL-encoded paging token, as returned by `next_token()`; decoded once before sending.",
         )
 
         def to_params(self) -> dict[str, str]:
@@ -262,14 +263,11 @@ class HistoricJoaEndpoint(BaseModel):
 
         total_count: int | None = Field(default=None, alias="totalCount")
         page_size: int | None = Field(default=None, alias="pageSize")
-        continuation_token: str | None = Field(default=None, alias="continuationToken")
-
-        @field_validator("continuation_token", mode="before")
-        @classmethod
-        def _decode_continuation_token(cls, value: str | None) -> str | None:
-            """Decode the URL-encoded token the API returns so it can be sent back as-is."""
-
-            return unquote(value) if value else value
+        continuation_token: str | None = Field(
+            default=None,
+            alias="continuationToken",
+            description="URL-encoded token for the next page, as the API returns it. `Params` decodes it.",
+        )
 
     class Paging(BaseModel):
         """Container for pagination metadata and optional navigation links."""

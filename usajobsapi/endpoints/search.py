@@ -277,7 +277,7 @@ class SearchEndpoint(BaseModel):
             examples=[
                 "https://data.usajobs.gov/api/Search?RemunerationMinimumAmount=26000&RemunerationMaximumAmount=85000"
             ],
-            gt=0,
+            ge=0,
         )
 
         pay_grade_high: Annotated[str | None, AfterValidator(_validate_pay_grade)] = (
@@ -923,7 +923,15 @@ class SearchEndpoint(BaseModel):
         )
 
         @field_validator(
-            "drug_test_required", "relocation", "within_area", mode="before"
+            "bargaining_unit_status",
+            "benefits_display_default_text",
+            "drug_test_required",
+            "financial_disclosure",
+            "relocation",
+            "remote_indicator",
+            "telework_eligible",
+            "within_area",
+            mode="before",
         )
         @classmethod
         def _normalize_str_bool(cls, value: None | bool | str) -> bool | None:
@@ -940,8 +948,15 @@ class SearchEndpoint(BaseModel):
         is_radial_search: bool | None = Field(
             default=None,
             alias="IsRadialSearch",
-            description="Was a radial search preformed.",
+            description="Was a radial search performed.",
         )
+
+        @field_validator("is_radial_search", mode="before")
+        @classmethod
+        def _normalize_radial_search(cls, value: None | bool | str) -> bool | None:
+            """Coerce string flags to `bool`; blank or unrecognized values become `None`."""
+
+            return _normalize_response_bool(value)
 
     class JOADescriptor(BaseModel):
         position_id: str | None = Field(
@@ -1126,6 +1141,13 @@ class SearchEndpoint(BaseModel):
             alias="Refiners",
             description="Facet counts keyed by refiner name (e.g. Organization, SalaryBucket).",
         )
+
+        @field_validator("is_radial_search", mode="before")
+        @classmethod
+        def _normalize_radial_search(cls, value: None | bool | str) -> bool | None:
+            """Coerce string flags to `bool`; blank or unrecognized values become `None`."""
+
+            return _normalize_response_bool(value)
 
     class SearchResult(BaseModel):
         """Model of paginated search results."""
