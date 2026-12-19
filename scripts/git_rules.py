@@ -2,7 +2,8 @@
 
 Usage:
     python scripts/git_rules.py title "<pull request title>" [--bot]
-    python scripts/git_rules.py commits <base> <head> [--no-conflicts]
+    python scripts/git_rules.py commits <base> <head> [--main]
+    python scripts/git_rules.py push    # as a prek pre-push hook
 
 Rules:
 - Subjects follow Conventional Commits 1.0.0 with the standard types plus `merge`,
@@ -10,13 +11,17 @@ Rules:
   from the length limit only).
 - A body is separated from the subject by a blank line.
 - A `merge` commit has two parents; any other commit has one.
-- With `--no-conflicts`, merge commits on the first-parent chain contain no
-  conflict resolution. Back-merges sit off that chain and are exempt.
+- With `--main`, the first-parent chain holds merge commits without conflict
+  resolution (back-merges sit off that chain and are exempt) and at most one
+  other commit, so a fast-forward promotion fails.
+- `push` checks only pushes to `main`, `dev` and `dev/*`; task and experiment
+  branches are free-form until they are squash-merged.
 
 Standard library only, so CI can run it without installing the project.
 """
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -66,7 +71,7 @@ def _git(repo: str, *args: str) -> str:
 
 
 def check_commits(
-    base: str, head: str, *, no_conflicts: bool = False, repo: str = "."
+    base: str, head: str, *, on_main: bool = False, repo: str = "."
 ) -> list[str]:
     """Return the rule violations of the commits in `base..head`.
 
@@ -96,7 +101,7 @@ def check_commits(
             problems.append(f"has {len(parents.split())} parents, expected {expected}")
 
         if (
-            no_conflicts
+            on_main
             and sha in first_parent
             and len(parents.split()) > 1
             and _git(repo, "show", "--cc", "--format=", sha).strip()
@@ -104,7 +109,27 @@ def check_commits(
             problems.append("merge commit contains conflict resolution")
 
         errors += [f"{sha[:7]}: {problem}" for problem in problems]
+
+    if on_main:
+        direct = [
+            sha
+            for sha in first_parent
+            if len(_git(repo, "show", "-s", "--format=%P", sha).split()) == 1
+        ]
+        if len(direct) > 1:
+            errors.append(
+                f"{len(direct)} non-merge commits landed directly on main; "
+                "promote with a merge commit, not a fast-forward, and push a "
+                "hotfix as a single commit"
+            )
     return errors
+
+
+def _is_integration_branch(ref: str) -> bool:
+    """Return whether `ref` names `main`, `dev` or a `dev/*` branch."""
+
+    branch = ref.removeprefix("refs/heads/")
+    return branch in ("main", "dev") or branch.startswith("dev/")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -120,13 +145,25 @@ def main(argv: list[str] | None = None) -> int:
     commits = sub.add_parser("commits", help="check the commits in base..head")
     commits.add_argument("base")
     commits.add_argument("head")
-    commits.add_argument("--no-conflicts", action="store_true")
+    commits.add_argument(
+        "--main", action="store_true", help="also apply the rules for main"
+    )
+    sub.add_parser("push", help="check a push, from prek's pre-push environment")
     args = parser.parse_args(argv)
 
     if args.check == "title":
         errors = check_message(args.text, bot=args.bot)
+    elif args.check == "commits":
+        errors = check_commits(args.base, args.head, on_main=args.main)
     else:
-        errors = check_commits(args.base, args.head, no_conflicts=args.no_conflicts)
+        remote_branch = os.environ.get("PRE_COMMIT_REMOTE_BRANCH", "")
+        if not _is_integration_branch(remote_branch):
+            return 0
+        errors = check_commits(
+            os.environ["PRE_COMMIT_FROM_REF"],
+            os.environ["PRE_COMMIT_TO_REF"],
+            on_main=remote_branch == "refs/heads/main",
+        )
 
     for error in errors:
         print(f"::error::{error}")

@@ -137,6 +137,7 @@ Set up a development environment with [`uv`](https://docs.astral.sh/uv/):
 
 ```bash
 uv sync --all-groups
+uv run prek install  # commit hooks, and Git rule checks on pushes to main and dev
 uv run pytest tests
 uv run ruff check
 uv run ruff format

@@ -29,12 +29,16 @@ jobs:
           AUTHOR: ${{ github.event.pull_request.user.login }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           bot=()
           if [[ "$AUTHOR" == *"[bot]" ]]; then bot=(--bot); fi
           status=0
           python3 scripts/git_rules.py title "$TITLE" "${bot[@]}" || status=1
-          python3 scripts/git_rules.py commits "$BASE" "$HEAD" || status=1
+          # Only promotions into main land every commit; other PRs are squash-merged
+          if [[ "$BASE_REF" == main ]]; then
+            python3 scripts/git_rules.py commits "$BASE" "$HEAD" || status=1
+          fi
           exit "$status"
 
       - name: Check the pushed commits
@@ -43,7 +47,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
         run: |
-          # Merges into main must not resolve conflicts; back-merges into dev may
+          # Main takes no fast-forwards or conflict resolution; back-merges into dev may resolve conflicts
           args=()
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then args=(--no-conflicts); fi
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then args=(--main); fi
           python3 scripts/git_rules.py commits "$BEFORE" "$AFTER" "${args[@]}"

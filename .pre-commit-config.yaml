@@ -1,3 +1,8 @@
+# Install with `uv run prek install`; the git-rules hook runs on pushes to main and dev
+default_install_hook_types: [pre-commit, pre-push]
+# Hooks without explicit stages run at commit time only
+default_stages: [pre-commit]
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -42,3 +47,14 @@ repos:
     rev: 1.40.2
     hooks:
       - id: basedpyright
+
+  # Commit and merge rules from AGENTS.md, as enforced in CI
+  - repo: local
+    hooks:
+      - id: git-rules
+        name: git rules (pushes to main and dev)
+        entry: python3 scripts/git_rules.py push
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true

@@ -30,11 +30,20 @@ def test_check_message(message: str, bot: bool, valid: bool) -> None:
     assert (git_rules.check_message(message, bot=bot) == []) is valid
 
 
+@pytest.fixture(autouse=True)
+def _git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give every git call a committer identity; CI runners have none configured."""
+
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "t@t")
+
+
 def _git(repo: Path, *args: str) -> str:
-    """Run git in `repo` with a fixed identity and return its stripped output."""
+    """Run git in `repo` and return its stripped output."""
 
     return subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        ["git", *args],
         cwd=repo,
         check=True,
         capture_output=True,
@@ -70,9 +79,7 @@ def test_conflict_resolution_fails_only_on_the_first_parent_chain(
     _git(tmp_path, "checkout", "-q", "main")
     _git(tmp_path, "merge", "-q", "--no-ff", "-m", "merge: promote dev", "dev")
     assert (
-        git_rules.check_commits(
-            main_before, "HEAD", no_conflicts=True, repo=str(tmp_path)
-        )
+        git_rules.check_commits(main_before, "HEAD", on_main=True, repo=str(tmp_path))
         == []
     )
 
@@ -81,6 +88,20 @@ def test_conflict_resolution_fails_only_on_the_first_parent_chain(
     subprocess.run(["git", "merge", "-q", "dev~1"], cwd=tmp_path, capture_output=True)
     commit("resolved\n", "merge: promote dev")
     errors = git_rules.check_commits(
-        main_before, "HEAD", no_conflicts=True, repo=str(tmp_path)
+        main_before, "HEAD", on_main=True, repo=str(tmp_path)
     )
     assert any("conflict resolution" in error for error in errors)
+
+
+def test_fast_forward_promotion_fails_on_main(tmp_path: Path) -> None:
+    """Promoting by fast-forward lands several direct commits on main and fails."""
+
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "feat: base")
+    base = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "feat: one")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "fix: two")
+
+    errors = git_rules.check_commits(base, "HEAD", on_main=True, repo=str(tmp_path))
+
+    assert any("fast-forward" in error for error in errors)
