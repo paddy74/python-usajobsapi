@@ -16,18 +16,12 @@ def gen_ref_pages(root_dir: Path, source_dir: Path, output_dir: str | Path) -> N
     :type root_dir: Path
     :param source_dir: Directory containing the Python packages to document
     :type source_dir: Path
-    :param output_dir: Output directory for the generated files; must be relative (non-escaping) to the docs directory.
+    :param output_dir: Output directory for the generated files, relative to the docs directory.
     :type output_dir: str | Path
-    :raises ValueError: If `output_dir` is absolute, escapes the docs directory, or no Python modules are found
+    :raises ValueError: If no Python modules are found
     """
 
-    # output_dir must be a relative, non-escaping path
     output_dir = Path(output_dir)
-    if output_dir.is_absolute():
-        raise ValueError("output_dir must be relative to the docs directory")
-    if any(part == ".." for part in output_dir.parts):
-        raise ValueError("output_dir must not traverse outside the docs directory")
-
     root_dir = root_dir.resolve()
     source_dir = source_dir.resolve()
 
@@ -45,8 +39,11 @@ def gen_ref_pages(root_dir: Path, source_dir: Path, output_dir: str | Path) -> N
 
         module_parts = module_path.parts
 
-        if module_parts[-1] == "__main__":
-            logger.debug("skip __main__ module: %s", path)
+        # Skip the entry point and private modules
+        if module_parts[-1] == "__main__" or (
+            module_parts[-1].startswith("_") and module_parts[-1] != "__init__"
+        ):
+            logger.debug("skip module: %s", path)
             continue
         if module_parts[-1] == "__init__":
             module_parts = module_parts[:-1]

@@ -8,10 +8,6 @@
 
 `python-usajobsapi` is a typed Python wrapper for the [USAJOBS REST API](https://developer.usajobs.gov/). The project provides a clean interface for discovering and querying job postings using Python.
 
-## Status
-
-This project is under active development and its API may change. Changes to the [USAJOBS REST API documentation](https://developer.usajobs.gov/) are monitored and incorporated on a best-effort basis. Feedback and ideas are appreciated.
-
 ## Overview
 
 The USAJOBS REST API exposes a large catalog of job opportunity announcements (JOAs) with a complex query surface. This project focuses on providing:
@@ -27,9 +23,9 @@ This package primarily aims to support searching and retrieval of active and pas
 
 Currently, the following endpoints are supported:
 
-- [Job Search API](https://developer.usajobs.gov/api-reference/get-api-search) (`/api/Search`)
-- [Historic JOA API](https://developer.usajobs.gov/api-reference/get-api-historicjoa) (`/api/HistoricJoa`)
-- [Announcement Text API](https://developer.usajobs.gov/api-reference/get-api-announcementtext) (`/api/HistoricJoa/AnnouncementText`)
+- [Job Search API](https://developer.usajobs.gov/api-reference/get-api-search) (`/api/search`)
+- [Historic JOA API](https://developer.usajobs.gov/api-reference/get-api-historicjoa) (`/api/historicjoa`)
+- [Announcement Text API](https://developer.usajobs.gov/api-reference/get-api-announcementtext) (`/api/historicjoa/announcementtext`)
 - [Code List APIs](https://developer.usajobs.gov/api-reference/code-lists) (`/api/codelist/<name>`)
 
 ## Installation
@@ -65,12 +61,14 @@ from usajobsapi import USAJobsClient
 
 client = USAJobsClient(auth_user="name@example.com", auth_key="YOUR_API_KEY")
 response = client.search_jobs(
-    keyword="data scientist", location_names=["Atlanta", "Georgia"]
+    keyword="data scientist", location_names=["Atlanta, Georgia"]
 )
 
 for job in response.jobs():
     print(job.details.position_title)
 ```
+
+The client holds a `requests.Session`; call `client.close()` when done, or use it as a context manager (`with USAJobsClient(...) as client:`).
 
 ### Handling pagination
 
@@ -167,7 +165,7 @@ uv sync --group docs
 # Run the development server
 uv run mkdocs serve -f mkdocs/mkdocs.yaml
 # Build the static site
-uv run mkdocs build -f mkdocs/mkdocs.yaml
+uv run mkdocs build -f mkdocs/mkdocs.yaml --strict
 ```
 
 ## Contributing
@@ -188,7 +186,7 @@ The software design architecture prioritizes composability and strong typing, en
 
 - **Client session management**: `USAJobsClient` wraps a configurable `requests.Session` to reuse connections and centralize authentication headers.
 - **Declarative endpoints**: Each USAJOBS endpoint is expressed as a Pydantic model with nested `Params` and `Response` classes, providing validation, serialization helpers, and rich metadata for documentation.
-- **Pagination helpers**: Iterators (`search_jobs_pages` and `search_jobs_items`) encapsulate pagination logic and expose idiomatic Python iterators so users focus on data consumption, not page math.
+- **Pagination helpers**: Iterators (`search_jobs_pages`/`_items`, `historic_joa_pages`/`_items` and `announcement_text_pages`/`_items`) encapsulate pagination logic and expose idiomatic Python iterators so users focus on data consumption, not page math.
 - **Shared utilities**: Shared utilities handle API-specific normalization (e.g., date parsing, alias mapping) so endpoint models stay declarative and thin.
 
 ## License
