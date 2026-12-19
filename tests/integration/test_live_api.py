@@ -18,6 +18,8 @@ from usajobsapi.endpoints.search import (
     TravelPercentage,
 )
 
+pytestmark = pytest.mark.live
+
 
 def test_search_jobs_live_returns_typed_results(
     integration_client: USAJobsClient,

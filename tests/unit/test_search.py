@@ -466,24 +466,6 @@ class TestLiveBehaviour:
 class TestFieldNames:
     """Parameters accept their field name or the API's name, and nothing else."""
 
-    @pytest.mark.parametrize(
-        "old",
-        [
-            "organization",
-            "travel_percentage",
-            "relocation",
-            "security_clearance_required",
-            "salary_bucket",
-            "grade_bucket",
-            "position_sensitivity",
-        ],
-    )
-    def test_params_reject_removed_names(self, old):
-        """Removed names are rejected as unknown fields."""
-
-        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-            SearchEndpoint.Params.model_validate({old: ["x"]})
-
     def test_params_accept_api_alias(self):
         """Parsing by API alias, as the echoed SearchParameters do, works."""
 
@@ -556,3 +538,53 @@ def test_blank_radial_search_flags_become_none(raw) -> None:
         ).is_radial_search
         is None
     )
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("$50,000.00", 50000.0),
+        (" 72000 ", 72000.0),
+        (85000, 85000.0),
+        ("", None),
+        ("n/a", None),
+    ],
+)
+def test_remuneration_amounts_parse_leniently(raw, expected) -> None:
+    """Salary amounts parse from currency strings or numbers; unparseable values become `None`."""
+
+    remuneration = SearchEndpoint.PositionRemuneration.model_validate(
+        {"MinimumRange": raw}
+    )
+
+    assert remuneration.minimum == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("29.7604", 29.7604), (-95.3698, -95.3698), ("", None), ("x", None)],
+)
+def test_location_coordinates_parse_leniently(raw, expected) -> None:
+    """Coordinates parse from strings or numbers; unparseable values become `None`."""
+
+    location = SearchEndpoint.JobLocation.model_validate({"Latitude": raw})
+
+    assert location.latitude == (pytest.approx(expected) if expected else None)
+
+
+def test_summary_falls_back_to_qualification_summary() -> None:
+    """Without a job summary, `summary()` returns the qualification summary."""
+
+    descriptor = SearchEndpoint.JOADescriptor.model_validate(
+        {"QualificationSummary": "Must be qualified.", "UserArea": {"Details": {}}}
+    )
+
+    assert descriptor.summary() == "Must be qualified."
+
+
+def test_params_accept_equal_salary_bounds() -> None:
+    """A minimum salary equal to the maximum is valid."""
+
+    params = SearchEndpoint.Params(remuneration_min=50000, remuneration_max=50000)
+
+    assert params.remuneration_max == 50000

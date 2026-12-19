@@ -74,7 +74,7 @@ This project is an open-source (GPL3) Python package named `python-usajobsapi`.
   - Use `tests/unit/` for unit tests
   - Use `tests/integration/` for integration tests
   - Use `tests/functional/` for functional tests
-- From the package root you can call `pytest tests`
+- From the package root you can call `pytest tests`; live API tests are marked `live` and need `-m live`
 - Commits must past all existing tests before it can be merged
 - Fix any test or type errors
 - Run `ruff check` and `ruff format` to ensure linting and formatting standards are passed

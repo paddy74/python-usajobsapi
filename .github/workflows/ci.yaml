@@ -76,7 +76,7 @@ jobs:
         run: uv run pytest tests/unit
       - name: Run all tests
         if: env.FULL_SUITE == 'true'
-        run: uv run pytest --cov=usajobsapi --cov-report=term-missing --cov-report=xml --junitxml=junit.xml tests
+        run: uv run pytest --cov=usajobsapi --cov-report=term-missing --cov-report=xml --junitxml=junit.xml -m 'live or not live' tests
         env:
           USAJOBS_USER_AGENT: ${{ secrets.USAJOBS_USER_AGENT }}
           USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}

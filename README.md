@@ -144,7 +144,7 @@ uv run ruff check
 uv run ruff format
 ```
 
-To run integration tests, create an `.env` file with values for `USAJOBS_USER_AGENT` and `USAJOBS_API_KEY`.
+Tests that call the live API are marked `live` and skipped by default. To run them, create an `.env` file with values for `USAJOBS_USER_AGENT` and `USAJOBS_API_KEY`, then run `uv run pytest -m live`.
 
 ```ini
 USAJOBS_USER_AGENT="email@example.com"

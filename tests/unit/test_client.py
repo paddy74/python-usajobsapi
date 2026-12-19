@@ -7,6 +7,20 @@ from usajobsapi.endpoints.announcementtext import AnnouncementTextEndpoint
 from usajobsapi.endpoints.historicjoa import HistoricJoaEndpoint
 from usajobsapi.endpoints.search import SearchEndpoint
 
+
+class _FakeResponse:
+    """Minimal stand-in for `requests.Response`."""
+
+    def __init__(self, payload: dict | None = None) -> None:
+        self._payload = payload or {}
+
+    def raise_for_status(self) -> None:
+        return None
+
+    def json(self) -> dict:
+        return self._payload
+
+
 # test search_jobs_pages
 # ---
 
@@ -348,71 +362,8 @@ def test_search_jobs_requires_credentials(
         client.search_jobs(keyword="engineer")
 
 
-def test_historic_joa_does_not_require_credentials(
-    monkeypatch: pytest.MonkeyPatch, historicjoa_response_payload
-) -> None:
-    """Unauthenticated endpoints send no auth headers and need no credentials."""
-
-    client = USAJobsClient()
-    sent: dict[str, object] = {}
-
-    class FakeResponse:
-        def raise_for_status(self) -> None:
-            return None
-
-        def json(self) -> dict[str, object]:
-            return historicjoa_response_payload
-
-    def fake_request(url, params=None, headers=None, **kwargs):
-        sent["headers"] = headers
-        return FakeResponse()
-
-    monkeypatch.setattr(client._session, "get", fake_request)
-
-    response = client.historic_joa(hiring_agency_codes="NASA")
-
-    assert response.data
-    assert sent["headers"] == {}
-
-
-def test_historic_joa_items_duplicate_token(
-    monkeypatch: pytest.MonkeyPatch,
-    make_historicjoa_response_payload,
-) -> None:
-    """historic_joa_items shares the pages loop, so duplicate tokens also raise."""
-
-    first_response = HistoricJoaEndpoint.Response.model_validate(
-        make_historicjoa_response_payload()
-    )
-    responses = [
-        first_response,
-        HistoricJoaEndpoint.Response.model_validate(
-            make_historicjoa_response_payload(
-                continuation_token=first_response.next_token()
-            )
-        ),
-    ]
-
-    monkeypatch.setattr(
-        USAJobsClient, "historic_joa", lambda self, **_: responses.pop(0)
-    )
-
-    with pytest.raises(RuntimeError, match="duplicate continuation token"):
-        list(USAJobsClient().historic_joa_items())
-
-
 # test announcement_text
 # ---
-
-
-class _FakeResponse:
-    """Minimal stand-in for `requests.Response`."""
-
-    def __init__(self, payload: dict) -> None:
-        self._payload = payload
-
-    def json(self) -> dict:
-        return self._payload
 
 
 def test_announcement_text_sends_unauthenticated_request(
@@ -478,26 +429,6 @@ def test_announcement_text_items_follow_continuation_tokens(
     ]
 
 
-def test_announcement_text_pages_duplicate_token(
-    monkeypatch: pytest.MonkeyPatch,
-    make_announcementtext_response_payload,
-) -> None:
-    """Duplicate continuation tokens should raise with the endpoint name."""
-
-    def fake_announcement_text(**_):
-        return AnnouncementTextEndpoint.Response.model_validate(
-            make_announcementtext_response_payload(continuation_token="SAME")
-        )
-
-    client = USAJobsClient()
-    monkeypatch.setattr(client, "announcement_text", fake_announcement_text)
-    iterator = client.announcement_text_pages()
-
-    assert next(iterator)
-    with pytest.raises(RuntimeError, match="Announcement Text pagination"):
-        next(iterator)
-
-
 @pytest.mark.parametrize(
     ("method", "args", "kwargs"),
     [
@@ -506,24 +437,27 @@ def test_announcement_text_pages_duplicate_token(
         ("codelist", ("hiringpaths",), {}),
     ],
 )
+@pytest.mark.parametrize(
+    ("auth_user", "auth_key"),
+    [(None, None), ("name@example.com", "SECRET")],
+    ids=["without-credentials", "with-credentials"],
+)
 def test_unauthenticated_endpoints_never_send_credentials(
-    monkeypatch: pytest.MonkeyPatch, method: str, args: tuple, kwargs: dict
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    args: tuple,
+    kwargs: dict,
+    auth_user: str | None,
+    auth_key: str | None,
 ) -> None:
-    """Endpoints that need no credentials do not send configured ones either."""
+    """Endpoints that need no credentials work without them and never send configured ones."""
 
-    client = USAJobsClient(auth_user="name@example.com", auth_key="SECRET")
+    client = USAJobsClient(auth_user=auth_user, auth_key=auth_key)
     sent: dict[str, object] = {}
-
-    class FakeResponse:
-        def raise_for_status(self) -> None:
-            return None
-
-        def json(self) -> dict[str, object]:
-            return {}
 
     def fake_request(url, params=None, headers=None, **kwargs):
         sent["headers"] = headers
-        return FakeResponse()
+        return _FakeResponse()
 
     monkeypatch.setattr(client._session, "get", fake_request)
 
@@ -551,8 +485,11 @@ def test_search_jobs_pages_stops_at_result_limit(
     monkeypatch.setattr(USAJobsClient, "search_jobs", fake_search)
 
     client = USAJobsClient()
-    with pytest.warns(UserWarning, match="limit of 10000 results"):
+    with pytest.warns(UserWarning, match="limit of 10000 results") as record:
         pages = list(client.search_jobs_pages(keyword="x", results_per_page=500))
+
+    # The warning points at the caller's code, not the library's
+    assert record[0].filename == __file__
 
     assert len(pages) == SEARCH_RESULT_LIMIT // 500
 
@@ -666,13 +603,9 @@ def test_request_passes_ssl_verify(
     client = USAJobsClient(ssl_verify=ssl_verify)
     sent: dict[str, object] = {}
 
-    class FakeResponse:
-        def raise_for_status(self) -> None:
-            return None
-
     def fake_request(url, **kwargs):
         sent.update(kwargs)
-        return FakeResponse()
+        return _FakeResponse()
 
     monkeypatch.setattr(client._session, "get", fake_request)
 

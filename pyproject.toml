@@ -99,7 +99,8 @@ select = ["C", "E", "F", "I", "W", "B"]
 extend-select = ["UP"]  # pyupgrade
 
 [tool.pytest.ini_options]
-addopts = "-q"
+addopts = "-q -m 'not live'"
+markers = ["live: calls the live USAJOBS API (deselected by default)"]
 testpaths = ["tests"]
 
 [tool.pytest_env]
