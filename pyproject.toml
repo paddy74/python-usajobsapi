@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
@@ -7,16 +7,25 @@ name = "python-usajobsapi"
 description = "A Python wrapper for the USA Jobs REST API."
 readme = "README.md"
 requires-python = ">=3.14"
-keywords = ["api", "wrapper"]
-license = {file = "LICENSE"}
+keywords = ["api", "wrapper", "usajobs", "federal jobs"]
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Patrick Young" }]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Internet :: WWW/HTTP",
+    "Typing :: Typed",
+]
 dependencies = [
     "pydantic>=2.12.5",
     "requests>=2.33.1",
 ]
 dynamic = ["version"]
-
-[project.optional-dependencies]
-build = ["uv ~=0.11.4"]
 
 [project.scripts]
 usajobsapi = "usajobsapi.cli:main"
@@ -26,11 +35,21 @@ Homepage = "https://paddy74.github.io/python-usajobsapi/"
 Changelog = "https://paddy74.github.io/python-usajobsapi/about/changelog/"
 Documentation = "https://paddy74.github.io/python-usajobsapi/"
 Source = "https://github.com/paddy74/python-usajobsapi/"
+Issues = "https://github.com/paddy74/python-usajobsapi/issues"
 
 [tool.hatch.version]
 path = "usajobsapi/_version.py"
 [tool.hatch.build.targets.wheel]
 packages = ["usajobsapi"]
+[tool.hatch.build.targets.sdist]
+include = [
+    "/usajobsapi",
+    "/tests",
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+    "/pyproject.toml",
+]
 
 [tool.uv]
 required-version = ">=0.11.4"
@@ -54,17 +73,8 @@ docs = [
 ]
 
 [tool.semantic_release]
-branch = "main"
-build_command = """
-    python -m pip install -e '.[build]'
-    uv lock --upgrade-package "$PACKAGE_NAME"
-    git add uv.lock
-    uv build
-"""
 version_variables = ["usajobsapi/_version.py:__version__"]
 commit_message = "chore: release v{version}"
-allow_zero_version = true
-major_on_zero = true
 
 [tool.semantic_release.commit_parser_options]
 patch_tags = ["fix", "build", "perf"]
@@ -89,11 +99,14 @@ select = ["C", "E", "F", "I", "W", "B"]
 extend-select = ["UP"]  # pyupgrade
 
 [tool.pytest.ini_options]
-addopts = "-q"
+addopts = "-q -m 'not live'"
+markers = ["live: calls the live USAJOBS API (deselected by default)"]
 testpaths = ["tests"]
 
 [tool.pytest_env]
 env_files = [".env"]
+# Variables already set in the environment take precedence over .env
+env_files_skip_if_set = true
 
 [tool.coverage.run]
 branch = true

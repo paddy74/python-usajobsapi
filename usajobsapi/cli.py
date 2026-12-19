@@ -5,7 +5,9 @@ This module powers the `usajobsapi` executable, so that a user can query the exp
 """
 
 import argparse
+import inspect
 import json
+import os
 import sys
 from enum import StrEnum
 from typing import Any
@@ -22,6 +24,7 @@ class ACTIONS(StrEnum):
     TEXT = "announcementtext"
     SEARCH = "search"
     HISTORIC = "historicjoa"
+    CODELIST = "codelist"
 
 
 def _parse_json(value: str) -> dict[str, Any]:
@@ -40,8 +43,11 @@ def _parse_json(value: str) -> dict[str, Any]:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """Create the top-level argument parser for the CLI."""
-    client_defaults = USAJobsClient()
+    """Create the top-level argument parser for the CLI.
+
+    Credentials default to the `USAJOBS_USER_AGENT` and `USAJOBS_API_KEY` environment variables, so that the API key
+    need not appear in the command line.
+    """
     parser = argparse.ArgumentParser(
         prog=pkg_title,
         description="USAJOBS REST API Command Line Interface.",
@@ -69,6 +75,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="JSON-encoded parameters to pass to the selected endpoint.",
     )
     parser.add_argument(
+        "-l",
+        "--list",
+        dest="code_list",
+        default=None,
+        metavar="NAME",
+        help="Code list to query with the codelist action (e.g. hiringpaths).",
+    )
+    parser.add_argument(
         "--prettify", action="store_true", help="Prettify the JSON output."
     )
 
@@ -76,13 +90,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-ssl-verify",
         dest="ssl_verify",
         action="store_false",
-        default=client_defaults.ssl_verify,
         help="Disable TLS certificate verification.",
     )
     parser.add_argument(
         "--timeout",
         type=float,
-        default=client_defaults.timeout,
+        default=inspect.signature(USAJobsClient).parameters["timeout"].default,
         metavar="SECONDS",
         help="Request timeout in seconds. Defaults to the client default.",
     )
@@ -91,19 +104,33 @@ def _build_parser() -> argparse.ArgumentParser:
         "-A",
         "--user-agent",
         dest="auth_user",
-        default=client_defaults.headers["User-Agent"],
+        default=os.environ.get("USAJOBS_USER_AGENT"),
         metavar="EMAIL",
-        help="Email address associated with the API key (User-Agent header).",
+        help="Email address associated with the API key (User-Agent header). Defaults to $USAJOBS_USER_AGENT.",
     )
     parser.add_argument(
         "--auth-key",
         dest="auth_key",
-        default=client_defaults.headers["Authorization-Key"],
+        default=os.environ.get("USAJOBS_API_KEY"),
         metavar="KEY",
-        help="API key used for authenticated requests.",
+        help="API key used for authenticated requests. Defaults to $USAJOBS_API_KEY.",
     )
 
     return parser
+
+
+def _query(client: USAJobsClient, args: argparse.Namespace) -> BaseModel:
+    """Call the client method that matches the parsed action and return its response."""
+    action: ACTIONS = args.action
+    match action:
+        case ACTIONS.TEXT:
+            return client.announcement_text(**args.data)
+        case ACTIONS.SEARCH:
+            return client.search_jobs(**args.data)
+        case ACTIONS.HISTORIC:
+            return client.historic_joa(**args.data)
+        case ACTIONS.CODELIST:
+            return client.codelist(args.code_list, **args.data)
 
 
 def main() -> None:
@@ -111,12 +138,10 @@ def main() -> None:
 
     Exits with status 1 and an error message (no traceback) on stderr when the request cannot be made or fails.
     """
-    if "--version" in sys.argv:
-        print(pkg_version)
-        sys.exit(0)
-
     parser = _build_parser()
     args = parser.parse_args()
+    if args.action == ACTIONS.CODELIST and not args.code_list:
+        parser.error("the codelist action requires -l/--list NAME")
 
     client = USAJobsClient(
         ssl_verify=args.ssl_verify,
@@ -125,24 +150,11 @@ def main() -> None:
         auth_key=args.auth_key,
     )
 
-    action = args.action
-    if not action:
-        sys.exit(0)
-
-    resp: BaseModel | None = None
     try:
-        if action == ACTIONS.TEXT:
-            resp = client.announcement_text(**args.data)
-        elif action == ACTIONS.SEARCH:
-            resp = client.search_jobs(**args.data)
-        elif action == ACTIONS.HISTORIC:
-            resp = client.historic_joa(**args.data)
-    except (ValueError, NotImplementedError, requests.RequestException) as exc:
+        resp = _query(client, args)
+    except (ValueError, requests.RequestException) as exc:
         # ValueError covers invalid parameters (pydantic) and missing credentials
         print(f"{pkg_title}: error: {exc}", file=sys.stderr)
-        sys.exit(1)
-
-    if not resp:
         sys.exit(1)
 
     if args.prettify:

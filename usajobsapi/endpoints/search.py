@@ -13,7 +13,7 @@ the payload returned from the API.
 
 import datetime as dt
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, ClassVar
 
 from pydantic import (
     AfterValidator,
@@ -28,8 +28,21 @@ from pydantic import (
     model_validator,
 )
 
-from usajobsapi.endpoints._validators import isvalid_pay_grade
-from usajobsapi.utils import _dump_by_alias, _normalize_date, _normalize_response_bool
+from usajobsapi.utils import (
+    _dump_by_alias,
+    _normalize_date,
+    _normalize_response_bool,
+)
+
+
+def _validate_pay_grade(value: str | None) -> str | None:
+    """Validate a GS pay grade and normalize it to two digits (e.g. `"7"` -> `"07"`)."""
+    if value is None:
+        return None
+    if value.isdigit() and 1 <= int(value) <= 15:
+        return f"{int(value):02d}"
+    raise ValueError(f"{value} must be a GS pay grade (01-15)")
+
 
 # Enums for query-params
 # ---
@@ -39,7 +52,7 @@ class SortField(StrEnum):
     """Sort the search by the specified field."""
 
     OPEN_DATE = "opendate"
-    CLOSED_DATE = "closedate"
+    CLOSE_DATE = "closedate"
     ORGANIZATION_NAME = "organizationname"
     JOB_TITLE = "jobtitle"
     POSITION_TITLE = "positiontitle"
@@ -62,7 +75,12 @@ class SortDirection(StrEnum):
 
 
 class WhoMayApply(StrEnum):
-    """Filter the search by the specified candidate designation."""
+    """Filter the search by the specified candidate designation.
+
+    `PUBLIC` finds jobs open to U.S. citizens. `STATUS` finds jobs open to current or former
+    federal employees, and `ALL` finds both. `ALL` and `STATUS` require separate authorization from USAJOBS, so a
+    standard API key may not return those jobs.
+    """
 
     ALL = "All"
     PUBLIC = "Public"
@@ -120,19 +138,6 @@ class PositionScheduleType(StrEnum):
     INTERMITTENT = "4"
     JOB_SHARING = "5"
     MULTIPLE_SCHEDULES = "6"
-
-
-class SecurityClearance(StrEnum):
-    """Security clearance codes (enabled values from `/api/codelist/securityclearances`)."""
-
-    NOT_REQUIRED = "0"
-    CONFIDENTIAL = "1"
-    SECRET = "2"
-    TOP_SECRET = "3"
-    SENSITIVE_COMPARTMENTED_INFORMATION = "4"
-    Q_ACCESS_AUTHORIZATION = "5"
-    L_ACCESS_AUTHORIZATION = "7"
-    OTHER = "8"
 
 
 class PositionOfferingTypeCode(StrEnum):
@@ -210,156 +215,142 @@ class SearchEndpoint(BaseModel):
     Declarative wrapper around the [Job Search API](https://developer.usajobs.gov/api-reference/get-api-search).
     """
 
-    METHOD: str = "GET"
-    PATH: str = "/api/search"
+    PATH: ClassVar[str] = "/api/search"
 
     class Params(BaseModel):
-        """Declarative definition of the endpoint's query parameters."""
+        """Declarative definition of the endpoint's query parameters.
+
+        The API documents `SalaryBucket`, `GradeBucket`, `SecurityClearanceRequired` and `PositionSensitivity`, but in
+        live testing (December 2026) none of them changed the results in any documented format, so they are not
+        offered here. The API ignores unknown query parameters without an error.
+        """
 
         model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
         keyword: str | None = Field(
-            None,
-            alias="Keyword",
-            description="Issues search to find hits based on a keyword. Optional. Keyword will search for all of the words specified (or synonyms of the word) throughout the job announcement.",
-            examples=["https://data.usajobs.gov/api/search?Keyword=Software"],
+            default=None,
+            validation_alias=AliasChoices("keyword", "Keyword"),
+            serialization_alias="Keyword",
+            examples=["software"],
+            description="Words to match, or their synonyms, anywhere in the announcement.",
         )
         position_title: str | None = Field(
-            None,
-            alias="PositionTitle",
-            description="""
-            Issues search to find hits in the title of the job.
-
-            This is the job title - e.g. IT Specialist, Psychologist, etc. The title search will be treated as 'contains' and will select all job announcements where the job title contains the value provided.""",
-            examples=[
-                "The following query will return all job announcements with 'psychologist' or a synonym of psychologist in the title: 'https://data.usajobs.gov/api/Search?PositionTitle=Psychologist'",
-                "The following query will return all job announcements with 'Electrical Engineer'' in the title: 'https://data.usajobs.gov/api/Search?PositionTitle=Electrical%20Engineer'",
-            ],
+            default=None,
+            validation_alias=AliasChoices("position_title", "PositionTitle"),
+            serialization_alias="PositionTitle",
+            examples=["Psychologist", "Electrical Engineer"],
+            description="Text the job title contains, or a synonym of it.",
         )
 
         remuneration_min: int | None = Field(
-            None,
-            alias="RemunerationMinimumAmount",
-            description="""
-            Issues search to find hits with the minimum salary specified.
-
-            Jobs are placed in salary buckets: $0-$24,999, $25,000-$49,999, $50,000-$74,999, $75,000-$99,999, $100,000-$124,999, $125,000-$149,999, $150,000-$174,999, $175,000-$199,999 and $200,000 or greater. So a search with a minimum salary of $15,500 will return jobs with a minimum salary in the $0-$24,999 range.""",
-            examples=[
-                "https://data.usajobs.gov/api/Search?RemunerationMinimumAmount=15000"
-            ],
+            default=None,
+            validation_alias=AliasChoices(
+                "remuneration_min", "RemunerationMinimumAmount"
+            ),
+            serialization_alias="RemunerationMinimumAmount",
+            examples=[15000],
+            description="Minimum salary. The API matches salary buckets of $25,000 ($0-$24,999, $25,000-$49,999, ..., $200,000 or more), so 15500 matches jobs whose minimum salary is in the $0-$24,999 bucket.",
             ge=0,
         )
         remuneration_max: int | None = Field(
-            None,
-            alias="RemunerationMaximumAmount",
-            description="""
-            Issues search to find hits with the maximum salary specified.
-
-            Jobs are placed in salary buckets: $0-$24,999, $25,000-$49,999, $50,000-$74,999, $75,000-$99,999, $100,000-$124,999, $125,000-$149,999, $150,000-$174,999, $175,000-$199,999 and $200,000 or greater. So a search with a maximum salary of $72,000 will return jobs with a maximum salary in the $50,000-$74,999 range.
-            """,
-            examples=[
-                "https://data.usajobs.gov/api/Search?RemunerationMinimumAmount=26000&RemunerationMaximumAmount=85000"
-            ],
-            gt=0,
+            default=None,
+            validation_alias=AliasChoices(
+                "remuneration_max", "RemunerationMaximumAmount"
+            ),
+            serialization_alias="RemunerationMaximumAmount",
+            examples=[85000],
+            description="Maximum salary, matched by the same $25,000 salary buckets as `remuneration_min`.",
+            ge=0,
         )
 
-        pay_grade_high: Annotated[str | None, AfterValidator(isvalid_pay_grade)] = (
+        pay_grade_high: Annotated[str | None, AfterValidator(_validate_pay_grade)] = (
             Field(
-                None,
-                alias="PayGradeHigh",
-                description="""
-                Issues search to find hits with the maximum pay grade specified. Must be 01 through 15. This is the ending grade for the job. (Caution: Fed speak ahead but it cannot be helped.) The grade along with series is used by the Federal government to categorize and define jobs.
-
-                For more information on what series and grade are, please visit: https://help.usajobs.gov/index.php/What_is_a_series_and_or_grade%3F.
-
-                However, grade is also used to define salary. USAJOBS search uses grades for the General Schedule (GS) pay plan ( http://www.opm.gov/policy-data-oversight/pay-leave/salaries-wages).
-
-                For jobs that use a different pay plan than the GS schedule, USAJOBS will derive the corresponding grade by using the minimum and maximum salary and the wages for the GS schedule for the Rest of the United States (for 2014, see: http//www.opm.gov/policy-data-oversight/pay-leave/salaries-wages/salary-tables/14Tables/html/RUS.aspx).
-
-                For federal employees, especially those who have a GS pay plan, searching by grade is extremely useful since they would already know which grades they are or qualify for. However, for non-GS employees, searching by salary is much simpler.
-                """,
-                examples=["https://data.usajobs.gov/api/Search?PayGradeHigh=07"],
+                default=None,
+                validation_alias=AliasChoices("pay_grade_high", "PayGradeHigh"),
+                serialization_alias="PayGradeHigh",
+                examples=["07"],
+                description="Highest General Schedule (GS) grade, `01` through `15`. Grades of jobs on other pay plans are derived from their salaries.",
             )
         )
-        pay_grade_low: Annotated[str | None, AfterValidator(isvalid_pay_grade)] = Field(
-            None,
-            alias="PayGradeLow",
-            description="Issues search to find hits with the minimum pay grade specified. Must be 01 through 15. This is the beginning grade for the job. See PayGradeHigh for more information.",
-            examples=[
-                "https://data.usajobs.gov/api/Search?PayGradeLow=04",
-                "https://data.usajobs.gov/api/Search?PayGradeLow=07&PayGradeHigh=09",
-            ],
+        pay_grade_low: Annotated[str | None, AfterValidator(_validate_pay_grade)] = (
+            Field(
+                default=None,
+                validation_alias=AliasChoices("pay_grade_low", "PayGradeLow"),
+                serialization_alias="PayGradeLow",
+                examples=["04"],
+                description="Lowest General Schedule (GS) grade, `01` through `15`. See `pay_grade_high`.",
+            )
         )
 
         job_category_codes: list[str] = Field(
             default_factory=list,
-            alias="JobCategoryCode",
-            description="Issues a search to find hits with the job category series specified.",
-            examples=["https://data.usajobs.gov/api/Search?JobCategoryCode=0830"],
+            validation_alias=AliasChoices("job_category_codes", "JobCategoryCode"),
+            serialization_alias="JobCategoryCode",
+            examples=[["0830"]],
+            description="Job category (occupational series) codes.",
         )
         position_schedule_type_codes: list[PositionScheduleType] = Field(
             default_factory=list,
-            alias="PositionScheduleTypeCode",
-            description="Issues a search to find hits for jobs matching the specified job schedule. This field is also known as work schedule.",
-            examples=["https://data.usajobs.gov/api/Search?PositionSchedule=4"],
+            validation_alias=AliasChoices(
+                "position_schedule_type_codes", "PositionScheduleTypeCode"
+            ),
+            serialization_alias="PositionScheduleTypeCode",
+            examples=[[PositionScheduleType.FULL_TIME]],
+            description="Work schedules, such as full-time or part-time.",
         )
         position_offering_type_codes: list[PositionOfferingTypeCode] = Field(
             default_factory=list,
-            alias="PositionOfferingTypeCode",
-            description="Issues a search to find jobs within the specified type. This field is also known as Work Type.",
+            validation_alias=AliasChoices(
+                "position_offering_type_codes", "PositionOfferingTypeCode"
+            ),
+            serialization_alias="PositionOfferingTypeCode",
+            description="Work types, such as permanent or temporary.",
         )
 
-        organization: list[str] = Field(
+        organizations: list[str] = Field(
             default_factory=list,
-            alias="Organization",
-            description="Issues a search to find jobs for the specified agency using the Agency Subelement Code.",
-            examples=["https://data.usajobs.gov/api/Search?Organization=TR"],
+            validation_alias=AliasChoices("organizations", "Organization"),
+            serialization_alias="Organization",
+            examples=[["TR"]],
+            description="Agency subelement codes.",
         )
 
         location_names: list[str] = Field(
             default_factory=list,
-            alias="LocationName",
-            description="Issues a search to find hits within the specified location. This is the city or military installation name. LocationName simplifies location based search as the user does not need to know or account for each and every Location Code. LocationName will search for all location codes and ZIP codes that have that specific description.",
-            examples=[
-                "https://data.usajobs.gov/api/Search?LocationName=Washington%20DC,%20District%20of%20Columbia",
-                "https://data.usajobs.gov/api/Search?LocationName=Atlanta,%20Georgia",
-            ],
+            validation_alias=AliasChoices("location_names", "LocationName"),
+            serialization_alias="LocationName",
+            examples=[["Washington, District of Columbia"], ["Atlanta, Georgia"]],
+            description="City or military installation names, matched against every location code and ZIP code with that name.",
         )
 
-        travel_percentage: list[TravelPercentage] = Field(
+        travel_percentages: list[TravelPercentage] = Field(
             default_factory=list,
-            alias="TravelPercentage",
-            description="Issues a search to find hits for jobs matching the specified travel level.",
-            examples=[
-                "https://data.usajobs.gov/api/Search?TravelPercentage=0",
-                "https://data.usajobs.gov/api/Search?TravelPercentage=7",
-            ],
+            validation_alias=AliasChoices("travel_percentages", "TravelPercentage"),
+            serialization_alias="TravelPercentage",
+            description="Amounts of required travel.",
         )
-        relocation: bool | None = Field(
-            None,
-            alias="RelocationIndicator",
-            description="Issues a search to find hits for jobs matching the relocation filter.",
-        )
-        security_clearance_required: list[SecurityClearance] = Field(
-            default_factory=list,
-            alias="SecurityClearanceRequired",
-            description="Issues a search to find hits for jobs matching the specified security clearance.",
-            examples=[
-                "https://data.usajobs.gov/api/Search?SecurityClearanceRequired=1"
-            ],
+        relocation_indicator: bool | None = Field(
+            default=None,
+            validation_alias=AliasChoices(
+                "relocation_indicator", "RelocationIndicator"
+            ),
+            serialization_alias="RelocationIndicator",
+            description="Whether relocation expenses are paid.",
         )
 
-        supervisory_status: str | None = Field(
-            None,
-            alias="SupervisoryStatus",
-            description="Issues a search to find hits for jobs matching the specified supervisory status.",
+        supervisory_status: bool | None = Field(
+            default=None,
+            validation_alias=AliasChoices("supervisory_status", "SupervisoryStatus"),
+            serialization_alias="SupervisoryStatus",
+            description="Whether the position is supervisory.",
         )
 
         days_since_posted: Annotated[
             int | None,
             Field(
-                alias="DatePosted",
-                description="Issues a search to find hits for jobs that were posted within the number of days specified.",
+                validation_alias=AliasChoices("days_since_posted", "DatePosted"),
+                serialization_alias="DatePosted",
+                description="Jobs posted within this many days (0 to 60).",
                 strict=True,
                 ge=0,
                 le=60,
@@ -367,29 +358,30 @@ class SearchEndpoint(BaseModel):
         ] = None
         job_grade_codes: list[str] = Field(
             default_factory=list,
-            alias="JobGradeCode",
-            description="Issues a search to find hits for jobs matching the grade code specified. This field is also known as Pay Plan.",
+            validation_alias=AliasChoices("job_grade_codes", "JobGradeCode"),
+            serialization_alias="JobGradeCode",
+            description="Pay plan codes, such as `GS`.",
         )
 
         sort_field: SortField | None = Field(
-            None,
-            alias="SortField",
-            description="Issues a search that will be sorted by the specified field.",
-            examples=[
-                "https://data.usajobs.gov/api/Search?PositionTitle=Electrical&SortField=PositionTitle"
-            ],
+            default=None,
+            validation_alias=AliasChoices("sort_field", "SortField"),
+            serialization_alias="SortField",
+            description="Field to sort results by. The API ignores it unless `sort_direction` is also set.",
         )
         sort_direction: SortDirection | None = Field(
-            None,
-            alias="SortDirection",
-            description="Issues a search that will be sorted by the SortField specified, in the direction specified.",
+            default=None,
+            validation_alias=AliasChoices("sort_direction", "SortDirection"),
+            serialization_alias="SortDirection",
+            description="Direction to sort `sort_field` in. Requires `sort_field`.",
         )
 
         page: Annotated[
             int | None,
             Field(
-                alias="Page",
-                description="Issues a search to pull the paged results specified.",
+                validation_alias=AliasChoices("page", "Page"),
+                serialization_alias="Page",
+                description="Page of results to return, starting at 1.",
                 strict=True,
                 ge=1,
             ),
@@ -397,8 +389,10 @@ class SearchEndpoint(BaseModel):
         results_per_page: Annotated[
             int | None,
             Field(
-                alias="ResultsPerPage",
-                description="Issues a search and returns the page size specified. In this example, 25 jobs will be return for the first page.",
+                validation_alias=AliasChoices("results_per_page", "ResultsPerPage"),
+                serialization_alias="ResultsPerPage",
+                examples=[25],
+                description="Number of results per page (1 to 500).",
                 strict=True,
                 ge=1,
                 le=500,
@@ -406,73 +400,63 @@ class SearchEndpoint(BaseModel):
         ] = None
 
         who_may_apply: WhoMayApply | None = Field(
-            None,
-            alias="WhoMayApply",
-            description="Issues a search to find hits based on the desired candidate designation. In this case, public will find jobs that U.S. citizens can apply for.",
-            examples=["https://data.usajobs.gov/api/Search?WhoMayApply=public"],
+            default=None,
+            validation_alias=AliasChoices("who_may_apply", "WhoMayApply"),
+            serialization_alias="WhoMayApply",
+            description="Applicant designation. `WhoMayApply.PUBLIC` finds jobs U.S. citizens can apply for; `ALL` and `STATUS` require separate authorization from USAJOBS.",
+            examples=[WhoMayApply.PUBLIC],
         )
 
         radius: Annotated[
             int | None,
             Field(
-                alias="Radius",
-                description="Issues a search when used along with LocationName, will expand the locations, based on the radius specified.",
-                examples=[
-                    "https://data.usajobs.gov/api/Search?LocationName=Norfolk%20Virginia&Radius=75"
-                ],
+                validation_alias=AliasChoices("radius", "Radius"),
+                serialization_alias="Radius",
+                examples=[75],
+                description="Distance in miles to expand `location_names` by.",
                 strict=True,
                 gt=0,
             ),
         ] = None
         fields: FieldsMinMax | None = Field(
-            None,
-            alias="Fields",
-            description="Issues a search that will return the minimum fields or maximum number of fields in the job. Min returns only the job summary.",
-            examples=[
-                "https://data.usajobs.gov/api/Search?TravelPercentage=7&Fields=full",
-                "https://data.usajobs.gov/api/Search?SecurityClearanceRequired=1&Fields=full",
-            ],
-        )
-
-        salary_bucket: list[int] = Field(
-            default_factory=list,
-            alias="SalaryBucket",
-            description="Issues a search that will find hits for salaries matching the grouping specified. Buckets are assigned based on salary ranges.",
-        )
-        grade_bucket: list[int] = Field(
-            default_factory=list,
-            alias="GradeBucket",
-            description="Issues a search that will find hits for grades that match the grouping specified.",
+            default=None,
+            validation_alias=AliasChoices("fields", "Fields"),
+            serialization_alias="Fields",
+            description="Amount of detail per job: `FieldsMinMax.MIN` returns only the job summary.",
+            examples=[FieldsMinMax.FULL],
         )
 
         hiring_paths: list[HiringPath] = Field(
             default_factory=list,
-            alias="HiringPath",
-            description="Issues a search that will find hits for hiring paths that match the hiring paths specified.",
-            examples=["https://data.usajobs.gov/api/Search?HiringPath=public"],
+            validation_alias=AliasChoices("hiring_paths", "HiringPath"),
+            serialization_alias="HiringPath",
+            description="Hiring paths that jobs are open to.",
+            examples=[[HiringPath.PUBLIC]],
         )
 
         mission_critical_tags: list[_MissionCriticalTagOrStr] = Field(
             default_factory=list,
-            alias="MissionCriticalTags",
-            description="Issues a search that will find hits for mission critical tags that match the grouping specified. Use `MissionCriticalTag` codes (e.g. `07` for STEM) or agency-defined tags (e.g. `NatSec`); tag names such as `STEM` do not match.",
-            examples=[
-                "https://data.usajobs.gov/api/Search?MissionCriticalTags=07&Fields=full"
-            ],
-        )
-
-        position_sensitivity: list[Annotated[int, Field(ge=1, le=7)]] = Field(
-            default_factory=list,
-            alias="PositionSensitivity",
-            description="Issues a search that will find hits for jobs matching the position sensitivity and risk specified.",
-            examples=["https://data.usajobs.gov/api/Search?PositionSensitivity=1"],
+            validation_alias=AliasChoices(
+                "mission_critical_tags", "MissionCriticalTags"
+            ),
+            serialization_alias="MissionCriticalTags",
+            examples=[["07"]],
+            description="Mission critical tags. Use `MissionCriticalTag` codes (e.g. `07` for STEM) or agency-defined tags (e.g. `NatSec`); tag names such as `STEM` do not match.",
         )
 
         remote_indicator: bool | None = Field(
-            None,
-            alias="RemoteIndicator",
-            description="Issues a search to find hits for jobs matching the remote filter.",
+            default=None,
+            validation_alias=AliasChoices("remote_indicator", "RemoteIndicator"),
+            serialization_alias="RemoteIndicator",
+            description="Whether the job is remote.",
         )
+
+        @model_validator(mode="after")
+        def _sort_direction_requires_field(self) -> SearchEndpoint.Params:
+            """Reject a sort direction without a sort field, which the API ignores."""
+            if self.sort_direction is not None and self.sort_field is None:
+                raise ValueError("SortDirection requires a SortField.")
+            return self
 
         @model_validator(mode="after")
         def _radius_requires_location(self) -> SearchEndpoint.Params:
@@ -484,8 +468,7 @@ class SearchEndpoint(BaseModel):
         @field_validator(
             "position_schedule_type_codes",
             "position_offering_type_codes",
-            "travel_percentage",
-            "security_clearance_required",
+            "travel_percentages",
             mode="before",
         )
         @classmethod
@@ -511,8 +494,15 @@ class SearchEndpoint(BaseModel):
             return v
 
         def to_params(self) -> dict[str, str]:
-            """Return the serialized query-parameter dictionary."""
-            return _dump_by_alias(self)
+            """Return the serialized query-parameter dictionary.
+
+            A sort field is sent with an ascending direction when none is given, because the API ignores a SortField
+            sent without a SortDirection.
+            """
+            params = _dump_by_alias(self)
+            if self.sort_field is not None and self.sort_direction is None:
+                params["SortDirection"] = SortDirection.ASC.value
+            return params
 
     # Response shapes
     # ---
@@ -527,7 +517,6 @@ class SearchEndpoint(BaseModel):
         """Represents the job grade (e.g. GS) tied to the posting."""
 
         code: str | None = Field(default=None, alias="Code")
-        current_grade: str | None = Field(default=None, alias="CurrentGrade")
 
     class PositionSchedule(BaseModel):
         """Represents the work schedule for the position."""
@@ -574,10 +563,31 @@ class SearchEndpoint(BaseModel):
         """Represents a structured job location entry."""
 
         name: str | None = Field(default=None, alias="LocationName")
-        code: str | None = Field(default=None, alias="LocationCode")
-        country_code: str | None = Field(default=None, alias="CountryCode")
-        state_code: str | None = Field(default=None, alias="CountrySubDivisionCode")
-        city_name: str | None = Field(default=None, alias="CityName")
+        address_line: str | None = Field(
+            default=None,
+            alias="AddressLine",
+            description="Office or facility at the location.",
+            examples=["Grand Coulee Power Office"],
+        )
+        # The API sends names, not code-list codes, under these `*Code` keys
+        country_name: str | None = Field(
+            default=None,
+            alias="CountryCode",
+            description="Country name: a `Value` of the USAJOBS Countries code list (`/api/codelist/countries`), not its `Code`.",
+            examples=["United States"],
+        )
+        state_name: str | None = Field(
+            default=None,
+            alias="CountrySubDivisionCode",
+            description="State or other country subdivision name: a `Value` of the USAJOBS CountrySubdivisions code list (`/api/codelist/countrysubdivisions`), not its `Code`.",
+            examples=["Washington", "District of Columbia"],
+        )
+        city_name: str | None = Field(
+            default=None,
+            alias="CityName",
+            description="City with its state or subdivision.",
+            examples=["Grand Coulee, Washington"],
+        )
         latitude: float | None = Field(default=None, alias="Latitude")
         longitude: float | None = Field(default=None, alias="Longitude")
 
@@ -599,17 +609,17 @@ class SearchEndpoint(BaseModel):
         name: str | None = Field(default=None, alias="Name")
         code: str | None = Field(default=None, alias="Code")
 
-    class PositionFormatDesc(BaseModel):
+    class PositionFormattedDescription(BaseModel):
         """Represents a quick summary of the job opportunity announcement."""
 
         content: str | None = Field(default=None, alias="Content")
         label: str | None = Field(default=None, alias="Label")
-        label_desc: str | None = Field(default=None, alias="LabelDescription")
+        label_description: str | None = Field(default=None, alias="LabelDescription")
 
     class UserAreaDetails(BaseModel):
         """Represents metadata stored under the UserArea.Details field."""
 
-        duties: list[str] | None = Field(
+        major_duties: list[str] | None = Field(
             default=None,
             alias="MajorDuties",
             description="Description of the duties of the job.",
@@ -629,17 +639,17 @@ class SearchEndpoint(BaseModel):
             alias="Evaluations",
             description="Qualification requirements of the job opportunity.",
         )
-        how_apply: str | None = Field(
+        how_to_apply: str | None = Field(
             default=None,
             alias="HowToApply",
             description="Description of the steps to take to apply for the job opportunity.",
         )
-        what_next: str | None = Field(
+        what_to_expect_next: str | None = Field(
             default=None,
             alias="WhatToExpectNext",
             description="Description of what can be expected during the application process.",
         )
-        req_docs: str | None = Field(
+        required_documents: str | None = Field(
             default=None,
             alias="RequiredDocuments",
             description="Required documents when applying for the job opportunity.",
@@ -654,12 +664,12 @@ class SearchEndpoint(BaseModel):
             alias="BenefitsUrl",
             description="URL to view benefit details being offered.",
         )
-        other_info: str | None = Field(
+        other_information: str | None = Field(
             default=None,
             alias="OtherInformation",
             description="Additional information about the job opportunity.",
         )
-        key_reqs: list[str] = Field(
+        key_requirements: list[str] = Field(
             default_factory=list,
             alias="KeyRequirements",
             description="List of requirements for the job opportunity.",
@@ -687,12 +697,12 @@ class SearchEndpoint(BaseModel):
             description="Highest potential grade level for the job opportunity.",
         )
 
-        sub_agency: str | None = Field(
+        sub_agency_name: str | None = Field(
             default=None,
             alias="SubAgencyName",
-            description="SubAgencyName",
+            description="Name of the sub agency.",
         )
-        org_codes: str | None = Field(
+        organization_codes: str | None = Field(
             default=None,
             alias="OrganizationCodes",
             description="Organization codes separated by a slash (/).",
@@ -795,7 +805,11 @@ class SearchEndpoint(BaseModel):
         )
         preview_questionnaire_url: str | None = Field(
             default=None,
-            alias="PreviewQuestionnaireurl",
+            # The live API spells this key `PreviewQuestionnaireurl`
+            validation_alias=AliasChoices(
+                "PreviewQuestionnaireurl", "PreviewQuestionnaireUrl"
+            ),
+            serialization_alias="PreviewQuestionnaireUrl",
             description="URL to preview the assessment questionnaire.",
         )
         promotion_potential: str | None = Field(
@@ -864,7 +878,15 @@ class SearchEndpoint(BaseModel):
         )
 
         @field_validator(
-            "drug_test_required", "relocation", "within_area", mode="before"
+            "bargaining_unit_status",
+            "benefits_display_default_text",
+            "drug_test_required",
+            "financial_disclosure",
+            "relocation",
+            "remote_indicator",
+            "telework_eligible",
+            "within_area",
+            mode="before",
         )
         @classmethod
         def _normalize_str_bool(cls, value: None | bool | str) -> bool | None:
@@ -881,8 +903,15 @@ class SearchEndpoint(BaseModel):
         is_radial_search: bool | None = Field(
             default=None,
             alias="IsRadialSearch",
-            description="Was a radial search preformed.",
+            description="Was a radial search performed.",
         )
+
+        @field_validator("is_radial_search", mode="before")
+        @classmethod
+        def _normalize_radial_search(cls, value: None | bool | str) -> bool | None:
+            """Coerce string flags to `bool`; blank or unrecognized values become `None`."""
+
+            return _normalize_response_bool(value)
 
     class JOADescriptor(BaseModel):
         position_id: str | None = Field(
@@ -942,7 +971,7 @@ class SearchEndpoint(BaseModel):
         position_offerings: list[SearchEndpoint.PositionOfferingType] = Field(
             default_factory=list,
             alias="PositionOfferingType",
-            description="List of position offering type objects that contains values for name and code. See PositionOfferingType in parameters above for list of code values.",
+            description="List of position offering type objects that contains values for name and code. Codes are listed in `PositionOfferingTypeCode`.",
         )
 
         qualification_summary: str | None = Field(
@@ -977,7 +1006,9 @@ class SearchEndpoint(BaseModel):
             description="Last date applications will be accepted for the job opportunity",
         )
 
-        position_format_desc: list[SearchEndpoint.PositionFormatDesc] = Field(
+        position_formatted_descriptions: list[
+            SearchEndpoint.PositionFormattedDescription
+        ] = Field(
             default_factory=list,
             alias="PositionFormattedDescription",
             description="Provides quick summary of job opportunity.",
@@ -1021,10 +1052,9 @@ class SearchEndpoint(BaseModel):
         def summary(self) -> str | None:
             """Helper method returning the most descriptive summary for the job."""
 
-            if self.user_area and self.user_area.details:
-                details = self.user_area.details
-                if self.user_area.details and details.job_summary:
-                    return details.job_summary
+            details = self.user_area.details if self.user_area else None
+            if details and details.job_summary:
+                return details.job_summary
             return self.qualification_summary
 
     class JOAItem(BaseModel):
@@ -1055,11 +1085,24 @@ class SearchEndpoint(BaseModel):
             alias="IsRadialSearch",
             description="Was a radial search performed.",
         )
+        resolved_location: list[str] = Field(
+            default_factory=list,
+            alias="ResolvedLocation",
+            description="Locations the API matched for a LocationName search.",
+            examples=[["Washington, District of Columbia"]],
+        )
         refiners: dict[str, list[SearchEndpoint.Refinement]] = Field(
             default_factory=dict,
             alias="Refiners",
             description="Facet counts keyed by refiner name (e.g. Organization, SalaryBucket).",
         )
+
+        @field_validator("is_radial_search", mode="before")
+        @classmethod
+        def _normalize_radial_search(cls, value: None | bool | str) -> bool | None:
+            """Coerce string flags to `bool`; blank or unrecognized values become `None`."""
+
+            return _normalize_response_bool(value)
 
     class SearchResult(BaseModel):
         """Model of paginated search results."""
@@ -1094,7 +1137,7 @@ class SearchEndpoint(BaseModel):
         params: SearchEndpoint.Params | None = Field(
             default=None,
             alias="SearchParameters",
-            description="Query parameters echoed by the API, or `None` if the echo cannot be parsed.",
+            description="Query parameters echoed by the API, or `None` if the echo cannot be parsed. The live API sends an empty object (December 2026), so this is usually an empty `Params`.",
         )
 
         @field_validator("params", mode="wrap")

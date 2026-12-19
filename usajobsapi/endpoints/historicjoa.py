@@ -9,6 +9,7 @@ Access archived job opportunity announcements with date filters, control numbers
 """
 
 import datetime as dt
+from typing import ClassVar
 from urllib.parse import unquote
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
@@ -21,8 +22,7 @@ class HistoricJoaEndpoint(BaseModel):
     Declarative wrapper around the [Historic JOAs API](https://developer.usajobs.gov/api-reference/get-api-historicjoa).
     """
 
-    METHOD: str = "GET"
-    PATH: str = "/api/historicjoa"
+    PATH: ClassVar[str] = "/api/historicjoa"
 
     class Params(BaseModel):
         """Declarative definition of the endpoint's query parameters.
@@ -33,32 +33,69 @@ class HistoricJoaEndpoint(BaseModel):
         model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
         hiring_agency_codes: str | None = Field(
-            None, serialization_alias="HiringAgencyCodes"
+            default=None,
+            validation_alias=AliasChoices("hiring_agency_codes", "HiringAgencyCodes"),
+            serialization_alias="HiringAgencyCodes",
         )
         hiring_department_codes: str | None = Field(
-            None, serialization_alias="HiringDepartmentCodes"
+            default=None,
+            validation_alias=AliasChoices(
+                "hiring_department_codes", "HiringDepartmentCodes"
+            ),
+            serialization_alias="HiringDepartmentCodes",
         )
-        position_series: str | None = Field(None, serialization_alias="PositionSeries")
+        position_series: str | None = Field(
+            default=None,
+            validation_alias=AliasChoices("position_series", "PositionSeries"),
+            serialization_alias="PositionSeries",
+        )
         announcement_numbers: str | None = Field(
-            None, serialization_alias="AnnouncementNumbers"
+            default=None,
+            validation_alias=AliasChoices(
+                "announcement_numbers", "AnnouncementNumbers"
+            ),
+            serialization_alias="AnnouncementNumbers",
         )
-        usajobs_control_numbers: str | None = Field(
-            None, serialization_alias="USAJOBSControlNumbers"
+        usajobs_control_numbers: int | str | None = Field(
+            default=None,
+            validation_alias=AliasChoices(
+                "usajobs_control_numbers", "USAJOBSControlNumbers"
+            ),
+            serialization_alias="USAJOBSControlNumbers",
         )
         start_position_open_date: dt.date | None = Field(
-            default=None, serialization_alias="StartPositionOpenDate"
+            default=None,
+            validation_alias=AliasChoices(
+                "start_position_open_date", "StartPositionOpenDate"
+            ),
+            serialization_alias="StartPositionOpenDate",
         )
         end_position_open_date: dt.date | None = Field(
-            default=None, serialization_alias="EndPositionOpenDate"
+            default=None,
+            validation_alias=AliasChoices(
+                "end_position_open_date", "EndPositionOpenDate"
+            ),
+            serialization_alias="EndPositionOpenDate",
         )
         start_position_close_date: dt.date | None = Field(
-            default=None, serialization_alias="StartPositionCloseDate"
+            default=None,
+            validation_alias=AliasChoices(
+                "start_position_close_date", "StartPositionCloseDate"
+            ),
+            serialization_alias="StartPositionCloseDate",
         )
         end_position_close_date: dt.date | None = Field(
-            default=None, serialization_alias="EndPositionCloseDate"
+            default=None,
+            validation_alias=AliasChoices(
+                "end_position_close_date", "EndPositionCloseDate"
+            ),
+            serialization_alias="EndPositionCloseDate",
         )
         continuation_token: str | None = Field(
-            None, serialization_alias="continuationToken"
+            default=None,
+            validation_alias=AliasChoices("continuation_token", "continuationToken"),
+            serialization_alias="continuationToken",
+            description="URL-encoded paging token, as returned by `next_token()`; decoded once before sending.",
         )
 
         def to_params(self) -> dict[str, str]:
@@ -198,6 +235,15 @@ class HistoricJoaEndpoint(BaseModel):
         )
 
         @field_validator(
+            "hiring_paths", "job_categories", "position_locations", mode="before"
+        )
+        @classmethod
+        def _null_list_to_empty(cls, value: list | None) -> list:
+            """Treat `null` list fields, which the live API returns, as empty lists."""
+
+            return [] if value is None else value
+
+        @field_validator(
             "telework_eligible",
             "security_clearance_required",
             "supervisory_status",
@@ -217,14 +263,11 @@ class HistoricJoaEndpoint(BaseModel):
 
         total_count: int | None = Field(default=None, alias="totalCount")
         page_size: int | None = Field(default=None, alias="pageSize")
-        continuation_token: str | None = Field(default=None, alias="continuationToken")
-
-        @field_validator("continuation_token", mode="before")
-        @classmethod
-        def _decode_continuation_token(cls, value: str | None) -> str | None:
-            """Decode the URL-encoded token the API returns so it can be sent back as-is."""
-
-            return unquote(value) if value else value
+        continuation_token: str | None = Field(
+            default=None,
+            alias="continuationToken",
+            description="URL-encoded token for the next page, as the API returns it. `Params` decodes it.",
+        )
 
     class Paging(BaseModel):
         """Container for pagination metadata and optional navigation links."""

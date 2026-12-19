@@ -2,9 +2,24 @@
 
 import pytest
 
-from usajobsapi.client import USAJobsClient
+from usajobsapi.client import SEARCH_RESULT_LIMIT, USAJobsClient
+from usajobsapi.endpoints.announcementtext import AnnouncementTextEndpoint
 from usajobsapi.endpoints.historicjoa import HistoricJoaEndpoint
 from usajobsapi.endpoints.search import SearchEndpoint
+
+
+class _FakeResponse:
+    """Minimal stand-in for `requests.Response`."""
+
+    def __init__(self, payload: dict | None = None) -> None:
+        self._payload = payload or {}
+
+    def raise_for_status(self) -> None:
+        return None
+
+    def json(self) -> dict:
+        return self._payload
+
 
 # test search_jobs_pages
 # ---
@@ -341,60 +356,275 @@ def test_search_jobs_requires_credentials(
     def fail_request(*_, **__):
         raise AssertionError("no request should be sent")
 
-    monkeypatch.setattr(client._session, "request", fail_request)
+    monkeypatch.setattr(client._session, "get", fail_request)
 
     with pytest.raises(ValueError, match="requires authentication"):
         client.search_jobs(keyword="engineer")
 
 
-def test_historic_joa_does_not_require_credentials(
-    monkeypatch: pytest.MonkeyPatch, historicjoa_response_payload
-) -> None:
-    """Unauthenticated endpoints send no auth headers and need no credentials."""
-
-    client = USAJobsClient()
-    sent: dict[str, object] = {}
-
-    class FakeResponse:
-        def raise_for_status(self) -> None:
-            return None
-
-        def json(self) -> dict[str, object]:
-            return historicjoa_response_payload
-
-    def fake_request(method, url, params=None, headers=None, timeout=None):
-        sent["headers"] = headers
-        return FakeResponse()
-
-    monkeypatch.setattr(client._session, "request", fake_request)
-
-    response = client.historic_joa(hiring_agency_codes="NASA")
-
-    assert response.data
-    assert sent["headers"] == {}
+# test announcement_text
+# ---
 
 
-def test_historic_joa_items_duplicate_token(
+def test_announcement_text_sends_unauthenticated_request(
     monkeypatch: pytest.MonkeyPatch,
-    make_historicjoa_response_payload,
+    make_announcementtext_response_payload,
 ) -> None:
-    """historic_joa_items shares the pages loop, so duplicate tokens also raise."""
+    """announcement_text should GET the endpoint path without auth headers."""
 
-    first_response = HistoricJoaEndpoint.Response.model_validate(
-        make_historicjoa_response_payload()
-    )
+    calls: list[tuple] = []
+
+    def fake_request(self, path, params, add_auth=False):
+        calls.append((path, params, add_auth))
+        return _FakeResponse(make_announcementtext_response_payload())
+
+    monkeypatch.setattr(USAJobsClient, "_request", fake_request)
+
+    resp = USAJobsClient().announcement_text(usajobs_control_numbers="778462400")
+
+    assert calls == [
+        (
+            "/api/historicjoa/announcementtext",
+            {"USAJOBSControlNumbers": "778462400"},
+            False,
+        )
+    ]
+    assert isinstance(resp, AnnouncementTextEndpoint.Response)
+    assert resp.data[0].usajobs_control_number == 778462400
+
+
+def test_announcement_text_items_follow_continuation_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+    make_announcementtext_response_payload,
+    make_announcementtext_item,
+) -> None:
+    """announcement_text_items should yield items across pages."""
+
     responses = [
-        first_response,
-        HistoricJoaEndpoint.Response.model_validate(
-            make_historicjoa_response_payload(
-                continuation_token=first_response.next_token()
+        AnnouncementTextEndpoint.Response.model_validate(
+            make_announcementtext_response_payload(continuation_token="TOKEN2")
+        ),
+        AnnouncementTextEndpoint.Response.model_validate(
+            make_announcementtext_response_payload(
+                items=[make_announcementtext_item(usajobsControlNumber=2)],
+                continuation_token=None,
             )
         ),
     ]
+    captured: list[dict[str, object]] = []
 
-    monkeypatch.setattr(
-        USAJobsClient, "historic_joa", lambda self, **_: responses.pop(0)
-    )
+    def fake_announcement_text(**call_kwargs):
+        captured.append(call_kwargs)
+        return responses.pop(0)
 
-    with pytest.raises(RuntimeError, match="duplicate continuation token"):
-        list(USAJobsClient().historic_joa_items())
+    client = USAJobsClient()
+    monkeypatch.setattr(client, "announcement_text", fake_announcement_text)
+
+    items = list(client.announcement_text_items(hiring_agency_codes="NV19"))
+
+    assert [i.usajobs_control_number for i in items] == [778462400, 2]
+    assert captured == [
+        {"hiring_agency_codes": "NV19"},
+        {"hiring_agency_codes": "NV19", "continuation_token": "TOKEN2"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("method", "args", "kwargs"),
+    [
+        ("historic_joa", (), {"hiring_agency_codes": "NASA"}),
+        ("announcement_text", (), {"hiring_agency_codes": "NASA"}),
+        ("codelist", ("hiringpaths",), {}),
+    ],
+)
+@pytest.mark.parametrize(
+    ("auth_user", "auth_key"),
+    [(None, None), ("name@example.com", "SECRET")],
+    ids=["without-credentials", "with-credentials"],
+)
+def test_unauthenticated_endpoints_never_send_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    args: tuple,
+    kwargs: dict,
+    auth_user: str | None,
+    auth_key: str | None,
+) -> None:
+    """Endpoints that need no credentials work without them and never send configured ones."""
+
+    client = USAJobsClient(auth_user=auth_user, auth_key=auth_key)
+    sent: dict[str, object] = {}
+
+    def fake_request(url, params=None, headers=None, **kwargs):
+        sent["headers"] = headers
+        return _FakeResponse()
+
+    monkeypatch.setattr(client._session, "get", fake_request)
+
+    getattr(client, method)(*args, **kwargs)
+
+    assert sent["headers"] == {}
+
+
+def test_search_jobs_pages_stops_at_result_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    make_search_response_payload,
+    make_search_result_item,
+) -> None:
+    """Paging stops at the API's 10,000-result limit and warns about the rest."""
+
+    def fake_search(self, **call_kwargs):
+        return SearchEndpoint.Response.model_validate(
+            make_search_response_payload(
+                items=[make_search_result_item(matched_object_id=call_kwargs["page"])],
+                count=500,
+                total=25_000,
+            )
+        )
+
+    monkeypatch.setattr(USAJobsClient, "search_jobs", fake_search)
+
+    client = USAJobsClient()
+    with pytest.warns(UserWarning, match="limit of 10000 results") as record:
+        pages = list(client.search_jobs_pages(keyword="x", results_per_page=500))
+
+    # The warning points at the caller's code, not the library's
+    assert record[0].filename == __file__
+
+    assert len(pages) == SEARCH_RESULT_LIMIT // 500
+
+
+def test_search_jobs_pages_warns_at_capped_total(
+    monkeypatch: pytest.MonkeyPatch,
+    make_search_response_payload,
+    make_search_result_item,
+) -> None:
+    """A total of exactly 10,000, the API's cap, warns that more may match."""
+
+    def fake_search(self, **call_kwargs):
+        return SearchEndpoint.Response.model_validate(
+            make_search_response_payload(
+                items=[make_search_result_item(matched_object_id=call_kwargs["page"])],
+                count=500,
+                total=SEARCH_RESULT_LIMIT,
+            )
+        )
+
+    monkeypatch.setattr(USAJobsClient, "search_jobs", fake_search)
+
+    with pytest.warns(UserWarning, match="more may match"):
+        pages = list(
+            USAJobsClient().search_jobs_pages(keyword="x", results_per_page=500)
+        )
+
+    assert len(pages) == SEARCH_RESULT_LIMIT // 500
+
+
+def test_search_jobs_pages_no_warning_below_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    recwarn: pytest.WarningsRecorder,
+    make_search_response_payload,
+    make_search_result_item,
+) -> None:
+    """A total under the limit whose last page reaches it does not warn."""
+
+    def fake_search(self, **call_kwargs):
+        return SearchEndpoint.Response.model_validate(
+            make_search_response_payload(
+                items=[make_search_result_item(matched_object_id=call_kwargs["page"])],
+                count=500,
+                total=9_800,
+            )
+        )
+
+    monkeypatch.setattr(USAJobsClient, "search_jobs", fake_search)
+
+    pages = list(USAJobsClient().search_jobs_pages(keyword="x", results_per_page=500))
+
+    assert len(pages) == 20
+    assert not [w for w in recwarn if issubclass(w.category, UserWarning)]
+
+
+@pytest.mark.parametrize(
+    ("start_page", "per_page", "expected_pages"),
+    [(15, 500, 6), (1, 300, 34)],
+)
+def test_search_jobs_pages_limit_with_offset_or_uneven_page_size(
+    monkeypatch: pytest.MonkeyPatch,
+    make_search_response_payload,
+    make_search_result_item,
+    start_page: int,
+    per_page: int,
+    expected_pages: int,
+) -> None:
+    """The limit holds for a later start page and a page size that does not divide it."""
+
+    def fake_search(self, **call_kwargs):
+        return SearchEndpoint.Response.model_validate(
+            make_search_response_payload(
+                items=[make_search_result_item(matched_object_id=call_kwargs["page"])],
+                count=per_page,
+                total=25_000,
+            )
+        )
+
+    monkeypatch.setattr(USAJobsClient, "search_jobs", fake_search)
+
+    with pytest.warns(UserWarning):
+        pages = list(
+            USAJobsClient().search_jobs_pages(
+                keyword="x", page=start_page, results_per_page=per_page
+            )
+        )
+
+    assert len(pages) == expected_pages
+
+
+def test_search_jobs_pages_rejects_start_past_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A starting page wholly past the limit fails before any request."""
+
+    def fail_search(self, **call_kwargs):
+        raise AssertionError("no request should be sent")
+
+    monkeypatch.setattr(USAJobsClient, "search_jobs", fail_search)
+
+    with pytest.raises(ValueError, match="past the Job Search API's limit"):
+        next(USAJobsClient().search_jobs_pages(page=21, results_per_page=500))
+
+
+@pytest.mark.parametrize("ssl_verify", [True, False])
+def test_request_passes_ssl_verify(
+    monkeypatch: pytest.MonkeyPatch, ssl_verify: bool
+) -> None:
+    """The client's `ssl_verify` setting reaches the HTTP request."""
+
+    client = USAJobsClient(ssl_verify=ssl_verify)
+    sent: dict[str, object] = {}
+
+    def fake_request(url, **kwargs):
+        sent.update(kwargs)
+        return _FakeResponse()
+
+    monkeypatch.setattr(client._session, "get", fake_request)
+
+    client._request("/api/codelist/hiringpaths", params={}, add_auth=False)
+
+    assert sent["verify"] is ssl_verify
+
+
+def test_client_context_manager_closes_session() -> None:
+    """Leaving a `with` block closes the client's HTTP session."""
+
+    class FakeSession:
+        closed = False
+
+        def close(self) -> None:
+            self.closed = True
+
+    session = FakeSession()
+    with USAJobsClient(session=session) as client:  # pyright: ignore[reportArgumentType]
+        assert isinstance(client, USAJobsClient)
+
+    assert session.closed

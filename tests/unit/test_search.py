@@ -8,7 +8,8 @@ from usajobsapi.endpoints.search import (
     PositionScheduleType,
     RateIntervalCode,
     SearchEndpoint,
-    SecurityClearance,
+    SortDirection,
+    SortField,
     TravelPercentage,
 )
 
@@ -44,19 +45,12 @@ class TestSearchEndpointParams:
     @pytest.mark.parametrize(
         ("field", "alias", "values", "expected"),
         [
-            ("travel_percentage", "TravelPercentage", [0, 8], "0;8"),
+            ("travel_percentages", "TravelPercentage", [0, 8], "0;8"),
             (
-                "travel_percentage",
+                "travel_percentages",
                 "TravelPercentage",
                 ["2", TravelPercentage.OCCASIONAL],
                 "2;1",
-            ),
-            ("security_clearance_required", "SecurityClearanceRequired", [1, 3], "1;3"),
-            (
-                "security_clearance_required",
-                "SecurityClearanceRequired",
-                [SecurityClearance.SECRET],
-                "2",
             ),
             (
                 "position_schedule_type_codes",
@@ -82,7 +76,6 @@ class TestSearchEndpointParams:
                 [MissionCriticalTag.STEM, "08", "NatSec"],
                 "07;08;NatSec",
             ),
-            ("position_sensitivity", "PositionSensitivity", [1, 7], "1;7"),
         ],
     )
     def test_bounded_int_list_params_serialize(self, field, alias, values, expected):
@@ -95,19 +88,14 @@ class TestSearchEndpointParams:
     @pytest.mark.parametrize(
         ("field", "values"),
         [
-            ("travel_percentage", [9]),
-            ("travel_percentage", [3]),
-            ("travel_percentage", [4]),
-            ("security_clearance_required", [-1]),
-            ("security_clearance_required", [6]),
-            ("security_clearance_required", [9]),
+            ("travel_percentages", [9]),
+            ("travel_percentages", [3]),
+            ("travel_percentages", [4]),
             ("position_schedule_type_codes", [0]),
             ("position_schedule_type_codes", [True]),
             ("position_offering_type_codes", [15324]),
             ("position_offering_type_codes", [1]),
             ("hiring_paths", ["fed"]),
-            ("position_sensitivity", [0]),
-            ("position_sensitivity", [8]),
         ],
     )
     def test_bounded_int_list_params_reject_out_of_range(self, field, values):
@@ -144,6 +132,13 @@ class TestSearchEndpointParams:
         with pytest.raises(ValidationError):
             SearchEndpoint.Params.model_validate({"pay_grade_high": value})
 
+    def test_accepts_field_names(self) -> None:
+        """Search parameters can be built by field name, which type checkers accept."""
+
+        params = SearchEndpoint.Params(keyword="nurse", results_per_page=25)
+
+        assert params.to_params() == {"Keyword": "nurse", "ResultsPerPage": "25"}
+
 
 class TestSearchEndpointResponses:
     def test_job_summary_parses_nested_fields(self, search_result_item):
@@ -161,12 +156,14 @@ class TestSearchEndpointResponses:
         assert len(summary.details.locations) == 1
         location = summary.details.locations[0]
         assert location.city_name == "Houston"
-        assert location.state_code == "TX"
+        assert location.address_line == "Johnson Space Center"
+        assert location.country_name == "United States"
+        assert location.state_name == "Texas"
         assert location.latitude == pytest.approx(29.7604)
         assert location.longitude == pytest.approx(-95.3698)
 
         assert summary.details.job_categories[0].code == "0801"
-        assert summary.details.job_grades[0].current_grade == "12"
+        assert summary.details.job_grades[0].code == "GS"
         assert summary.details.position_schedules[0].name == "Full-time"
         assert summary.details.position_offerings[0].code == "15317"
 
@@ -356,7 +353,8 @@ class TestSearchEndpointResponses:
                 "SearchResultItems": [],
                 "UserArea": {
                     "NumberOfPages": "7",
-                    "IsRadialSearch": False,
+                    "IsRadialSearch": True,
+                    "ResolvedLocation": ["Washington, District of Columbia"],
                     "Refiners": {
                         "Organization": [
                             {
@@ -373,10 +371,24 @@ class TestSearchEndpointResponses:
 
         assert result.user_area is not None
         assert result.user_area.number_of_pages == 7
-        assert result.user_area.is_radial_search is False
+        assert result.user_area.is_radial_search is True
+        assert result.user_area.resolved_location == [
+            "Washington, District of Columbia"
+        ]
         refinement = result.user_area.refiners["Organization"][0]
         assert refinement.name == "Air Force"
         assert refinement.count == 12
+
+    def test_response_parses_empty_search_parameters(self, search_response_payload):
+        """The live API's empty SearchParameters echo parses to an empty `Params`."""
+
+        payload = dict(search_response_payload)
+        payload["SearchParameters"] = {}
+
+        resp = SearchEndpoint.Response.model_validate(payload)
+
+        assert resp.params is not None
+        assert resp.params.to_params() == {}
 
     def test_response_tolerates_unparseable_search_parameters(
         self, search_response_payload
@@ -391,3 +403,188 @@ class TestSearchEndpointResponses:
         assert resp.params is None
         assert resp.search_result is not None
         assert resp.jobs()
+
+
+class TestLiveBehaviour:
+    """Parameters follow what the live API does with them."""
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "salary_buckets",
+            "grade_buckets",
+            "security_clearances",
+            "position_sensitivities",
+        ],
+    )
+    def test_ignored_filters_are_not_offered(self, field):
+        """Filters the API ignores are not parameters."""
+
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+            SearchEndpoint.Params.model_validate({field: [1]})
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [(True, "True"), (False, "False"), ("true", "True"), ("false", "False")],
+    )
+    def test_supervisory_status_is_bool(self, value, expected):
+        """Supervisory status takes a bool, or the strings "true" and "false"."""
+
+        params = SearchEndpoint.Params(supervisory_status=value)
+
+        assert params.to_params() == {"SupervisoryStatus": expected}
+
+    def test_supervisory_status_rejects_other_values(self):
+        """Values the API answers with HTTP 400 are rejected."""
+
+        with pytest.raises(ValidationError):
+            SearchEndpoint.Params.model_validate({"supervisory_status": "2"})
+
+    def test_sort_field_alone_sends_ascending(self):
+        """A sort field alone is sent with an ascending direction."""
+
+        params = SearchEndpoint.Params(sort_field=SortField.OPEN_DATE)
+
+        assert params.to_params() == {"SortField": "opendate", "SortDirection": "Asc"}
+
+    def test_sort_field_keeps_given_direction(self):
+        """An explicit direction is sent unchanged."""
+
+        params = SearchEndpoint.Params(
+            sort_field=SortField.SALARY_MIN, sort_direction=SortDirection.DESC
+        )
+
+        assert params.to_params() == {"SortField": "salarymin", "SortDirection": "Desc"}
+
+    def test_sort_direction_requires_field(self):
+        """A direction without a field is rejected."""
+
+        with pytest.raises(ValidationError, match="SortDirection requires a SortField"):
+            SearchEndpoint.Params(sort_direction=SortDirection.ASC)
+
+
+class TestFieldNames:
+    """Parameters accept their field name or the API's name, and nothing else."""
+
+    def test_params_accept_api_alias(self):
+        """Parsing by API alias, as the echoed SearchParameters do, works."""
+
+        params = SearchEndpoint.Params.model_validate({"Organization": ["TR"]})
+
+        assert params.organizations == ["TR"]
+
+    @pytest.mark.parametrize(
+        "key", ["PreviewQuestionnaireurl", "PreviewQuestionnaireUrl"]
+    )
+    def test_preview_questionnaire_url_spellings(self, key):
+        """Both the live API's spelling and the conventional one parse."""
+
+        details = SearchEndpoint.UserAreaDetails.model_validate({key: "https://x"})
+
+        assert details.preview_questionnaire_url == "https://x"
+        assert "PreviewQuestionnaireUrl" in details.model_dump(by_alias=True)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "BargainingUnitStatus",
+        "BenefitsDisplayDefaultText",
+        "DrugTestRequired",
+        "FinancialDisclosure",
+        "Relocation",
+        "RemoteIndicator",
+        "TeleworkEligible",
+        "WithinArea",
+    ],
+)
+def test_user_area_details_blank_bools_are_none(field: str) -> None:
+    """A blank boolean in a response becomes `None` instead of failing the response."""
+
+    details = SearchEndpoint.UserAreaDetails.model_validate({field: ""})
+
+    assert details.model_dump(by_alias=True)[field] is None
+
+
+def test_params_accept_zero_max_salary() -> None:
+    """Both salary bounds accept zero."""
+
+    params = SearchEndpoint.Params(remuneration_min=0, remuneration_max=0)
+
+    assert params.to_params() == {
+        "RemunerationMinimumAmount": "0",
+        "RemunerationMaximumAmount": "0",
+    }
+
+
+def test_params_reject_negative_max_salary() -> None:
+    """The maximum salary must not be negative."""
+
+    with pytest.raises(ValidationError):
+        SearchEndpoint.Params(remuneration_max=-1)
+
+
+@pytest.mark.parametrize("raw", ["", None])
+def test_blank_radial_search_flags_become_none(raw) -> None:
+    """Blank radial-search flags parse as `None` at both levels."""
+
+    assert (
+        SearchEndpoint.UserArea.model_validate({"IsRadialSearch": raw}).is_radial_search
+        is None
+    )
+    assert (
+        SearchEndpoint.SearchResultUserArea.model_validate(
+            {"IsRadialSearch": raw}
+        ).is_radial_search
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("$50,000.00", 50000.0),
+        (" 72000 ", 72000.0),
+        (85000, 85000.0),
+        ("", None),
+        ("n/a", None),
+    ],
+)
+def test_remuneration_amounts_parse_leniently(raw, expected) -> None:
+    """Salary amounts parse from currency strings or numbers; unparseable values become `None`."""
+
+    remuneration = SearchEndpoint.PositionRemuneration.model_validate(
+        {"MinimumRange": raw}
+    )
+
+    assert remuneration.minimum == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("29.7604", 29.7604), (-95.3698, -95.3698), ("", None), ("x", None)],
+)
+def test_location_coordinates_parse_leniently(raw, expected) -> None:
+    """Coordinates parse from strings or numbers; unparseable values become `None`."""
+
+    location = SearchEndpoint.JobLocation.model_validate({"Latitude": raw})
+
+    assert location.latitude == (pytest.approx(expected) if expected else None)
+
+
+def test_summary_falls_back_to_qualification_summary() -> None:
+    """Without a job summary, `summary()` returns the qualification summary."""
+
+    descriptor = SearchEndpoint.JOADescriptor.model_validate(
+        {"QualificationSummary": "Must be qualified.", "UserArea": {"Details": {}}}
+    )
+
+    assert descriptor.summary() == "Must be qualified."
+
+
+def test_params_accept_equal_salary_bounds() -> None:
+    """A minimum salary equal to the maximum is valid."""
+
+    params = SearchEndpoint.Params(remuneration_min=50000, remuneration_max=50000)
+
+    assert params.remuneration_max == 50000

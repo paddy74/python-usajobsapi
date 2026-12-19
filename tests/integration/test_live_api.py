@@ -8,15 +8,17 @@ import pytest
 import requests
 
 from usajobsapi.client import USAJobsClient
+from usajobsapi.endpoints.codelist import CodeListName
 from usajobsapi.endpoints.search import (
     HiringPath,
     MissionCriticalTag,
     PositionOfferingTypeCode,
     PositionScheduleType,
     RateIntervalCode,
-    SecurityClearance,
     TravelPercentage,
 )
+
+pytestmark = pytest.mark.live
 
 
 def test_search_jobs_live_returns_typed_results(
@@ -83,6 +85,67 @@ def test_historic_joa_live_returns_archived_records() -> None:
     assert first_item.position_open_date <= dt.date(2020, 1, 31)
 
 
+def test_announcement_text_live_returns_text_records() -> None:
+    """Announcement Text requests should return parsed long-text records."""
+
+    client = USAJobsClient()
+    response = client.announcement_text(
+        hiring_agency_codes="NV19",
+        start_position_open_date=dt.date(2024, 3, 1),
+        end_position_open_date=dt.date(2024, 3, 5),
+    )
+
+    assert response.data
+    first_item = response.data[0]
+    assert first_item.usajobs_control_number > 0
+    assert first_item.hiring_agency_code == "NV19"
+    assert first_item.summary
+
+
+def test_announcement_text_pages_live_follows_continuation_token() -> None:
+    """Announcement Text pagination should fetch a second, distinct page."""
+
+    client = USAJobsClient()
+    pages = list(
+        islice(
+            client.announcement_text_pages(
+                hiring_agency_codes="VALA",
+                start_position_open_date=dt.date(2020, 1, 1),
+                end_position_open_date=dt.date(2020, 3, 31),
+            ),
+            2,
+        )
+    )
+
+    assert len(pages) == 2
+    first_ids = {item.usajobs_control_number for item in pages[0].data}
+    second_ids = {item.usajobs_control_number for item in pages[1].data}
+    assert second_ids
+    assert first_ids.isdisjoint(second_ids)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        CodeListName.HIRING_PATHS,
+        CodeListName.AGENCY_SUBELEMENTS,
+        CodeListName.COUNTRY_SUBDIVISIONS,
+        CodeListName.LOCATION_EXPANSIONS,
+    ],
+)
+def test_codelist_live_returns_values(name: CodeListName) -> None:
+    """Code list requests should parse without authentication."""
+
+    response = USAJobsClient().codelist(name)
+
+    assert response.date_generated is not None
+    values = response.values(include_disabled=True)
+    assert response.values()
+    assert all(v.code for v in values)
+    assert all(v.last_modified is not None for v in values)
+    assert all(v.is_disabled is not None for v in values)
+
+
 def test_search_jobs_live_parses_echoed_search_parameters(
     integration_client: USAJobsClient,
 ) -> None:
@@ -94,10 +157,11 @@ def test_search_jobs_live_parses_echoed_search_parameters(
         radius=25,
         pay_grade_low="7",
         pay_grade_high="15",
-        travel_percentage=[0, 1],
-        security_clearance_required=[0, 1, 2],
+        travel_percentages=[0, 1],
+        supervisory_status=False,
+        sort_field="opendate",
         hiring_paths=["public"],
-        relocation=False,
+        relocation_indicator=False,
         fields="Full",
         results_per_page=5,
     )
@@ -183,7 +247,6 @@ def test_historic_joa_pages_live_follows_continuation_token() -> None:
     [
         ("travelpercentages", TravelPercentage),
         ("positionscheduletypes", PositionScheduleType),
-        ("securityclearances", SecurityClearance),
         ("positionofferingtypes", PositionOfferingTypeCode),
         ("remunerationrateintervalcodes", RateIntervalCode),
         ("missioncriticalcodes", MissionCriticalTag),

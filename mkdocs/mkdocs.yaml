@@ -5,7 +5,7 @@ site_description: Project documentation for python-usajobsapi
 site_dir: ../site
 
 repo_url: https://github.com/paddy74/python-usajobsapi/
-edit_uri: blob/main/docs/
+edit_uri: blob/main/
 
 theme:
   name: readthedocs

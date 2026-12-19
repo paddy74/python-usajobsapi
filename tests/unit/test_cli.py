@@ -60,6 +60,9 @@ class FakeClient:
     def historic_joa(self, **kwargs: Any) -> DummyResponse:
         return self._respond("historic_joa", kwargs)
 
+    def codelist(self, name: str, /, **kwargs: Any) -> DummyResponse:
+        return self._respond("codelist", {"name": name, **kwargs})
+
 
 @pytest.fixture()
 def fake_client(monkeypatch: pytest.MonkeyPatch) -> type[FakeClient]:
@@ -88,8 +91,10 @@ def test_parse_json_invalid_inputs(raw: str) -> None:
         cli._parse_json(raw)
 
 
-def test_build_parser_defaults() -> None:
+def test_build_parser_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     """The parser should expose the expected default values."""
+    monkeypatch.delenv("USAJOBS_USER_AGENT", raising=False)
+    monkeypatch.delenv("USAJOBS_API_KEY", raising=False)
     parser = cli._build_parser()
     args = parser.parse_args([cli.ACTIONS.TEXT.value])
 
@@ -97,7 +102,7 @@ def test_build_parser_defaults() -> None:
     assert args.data == {}
     assert args.prettify is False
     assert args.ssl_verify is True
-    assert args.timeout == cli.USAJobsClient().timeout
+    assert args.timeout == 60
     assert args.auth_user is None
     assert args.auth_key is None
 
@@ -131,6 +136,19 @@ def test_build_parser_custom_overrides() -> None:
     assert args.auth_key == "secret"
 
 
+def test_build_parser_reads_credentials_from_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Credentials default to the USAJOBS_USER_AGENT and USAJOBS_API_KEY variables."""
+    monkeypatch.setenv("USAJOBS_USER_AGENT", "user@example.com")
+    monkeypatch.setenv("USAJOBS_API_KEY", "secret")
+
+    args = cli._build_parser().parse_args([cli.ACTIONS.SEARCH.value])
+
+    assert args.auth_user == "user@example.com"
+    assert args.auth_key == "secret"
+
+
 def test_main_version_short_circuit(
     monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
@@ -142,7 +160,7 @@ def test_main_version_short_circuit(
 
     assert exc.value.code == 0
     out = capfd.readouterr().out.strip()
-    assert out == cli.pkg_version
+    assert out == f"{cli.pkg_title} {cli.pkg_version}"
 
 
 @pytest.mark.parametrize(
@@ -230,9 +248,6 @@ def test_main_defaults_to_empty_payload(
     "error",
     [
         ValueError("This endpoint requires authentication"),
-        NotImplementedError(
-            "Announcement Text endpoint support is not yet implemented."
-        ),
         requests.HTTPError("503 Server Error"),
     ],
 )
@@ -257,3 +272,76 @@ def test_main_reports_errors_without_traceback(
     captured = capfd.readouterr()
     assert captured.out == ""
     assert captured.err.strip() == f"{cli.pkg_title}: error: {error}"
+
+
+def test_main_codelist_passes_list_name(
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    fake_client: type[FakeClient],
+) -> None:
+    """The codelist action should forward the -l/--list name and the JSON params."""
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "prog",
+            cli.ACTIONS.CODELIST.value,
+            "-l",
+            "hiringpaths",
+            "-d",
+            json.dumps({"last_modified": "2024-01-01"}),
+        ],
+        raising=False,
+    )
+
+    cli.main()
+
+    capfd.readouterr()
+    instance = fake_client.instances[-1]
+    assert instance.calls[-1] == (
+        "codelist",
+        {"name": "hiringpaths", "last_modified": "2024-01-01"},
+    )
+
+
+def test_main_codelist_requires_list_name(
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    fake_client: type[FakeClient],
+) -> None:
+    """The codelist action without -l/--list should exit with a usage error."""
+    monkeypatch.setattr(
+        sys, "argv", ["prog", cli.ACTIONS.CODELIST.value], raising=False
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+
+    assert exc.value.code == 2
+    assert "-l/--list" in capfd.readouterr().err
+    assert all(not instance.calls for instance in fake_client.instances)
+
+
+def test_main_codelist_rejects_name_in_data(
+    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A `name` key in the JSON data is an invalid parameter, not a crash."""
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "prog",
+            cli.ACTIONS.CODELIST.value,
+            "-l",
+            "hiringpaths",
+            "-d",
+            '{"name": "x"}',
+        ],
+        raising=False,
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+
+    assert exc.value.code == 1
+    assert "name" in capfd.readouterr().err

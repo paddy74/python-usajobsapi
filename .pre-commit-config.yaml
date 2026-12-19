@@ -1,3 +1,8 @@
+# Install with `uv run prek install`; the git-rules hook runs on pushes to main and dev
+default_install_hook_types: [pre-commit, pre-push]
+# Hooks without explicit stages run at commit time only
+default_stages: [pre-commit]
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -11,13 +16,13 @@ repos:
       - id: trailing-whitespace
 
   - repo: https://gitlab.com/bmares/check-json5
-    rev: v1.0.0
+    rev: v1.0.1
     hooks:
       - id: check-json5
 
   # Handle undesirable unicode characters
   - repo: https://github.com/sirosen/texthooks
-    rev: "0.7.1"
+    rev: "1.0.0"
     hooks:
       - id: alphabetize-codeowners
       - id: fix-smartquotes
@@ -26,7 +31,7 @@ repos:
       - id: forbid-bidi-controls
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.14.10
+    rev: v0.17.7
     hooks:
       - id: ruff-check
         name: ruff-check (local)
@@ -39,6 +44,17 @@ repos:
 
   # type check
   - repo: https://github.com/DetachHead/basedpyright-prek-mirror
-    rev: 1.36.1
+    rev: 1.40.2
     hooks:
       - id: basedpyright
+
+  # Commit and merge rules from AGENTS.md, as enforced in CI
+  - repo: local
+    hooks:
+      - id: git-rules
+        name: git rules (pushes to main and dev)
+        entry: python3 scripts/git_rules.py push
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true

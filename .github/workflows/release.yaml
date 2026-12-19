@@ -1,8 +1,9 @@
 name: build
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
-  cancel-in-progress: true
+  # One release at a time on main; superseded PR builds are cancelled
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   pull_request:
@@ -10,27 +11,49 @@ on:
   push:
     branches: [main] # releases on merges to main
 
+permissions:
+  contents: read
+
 jobs:
   # Build job for PR verification
   build:
     if: github.event_name == 'pull_request'
     name: Build
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: ./.github/actions/python-init
       - name: Build sdist and wheel
         run: uv build
+      - name: Check the wheel is marked as typed
+        run: python -m zipfile -l dist/*.whl | grep -q 'usajobsapi/py.typed'
+      - uses: ./.github/actions/python-post
+
+  # Gate releases on the unit tests and a successful build
+  test:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'paddy74/python-usajobsapi'
+    name: Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/python-init
+      - name: Run unit tests
+        run: uv run pytest tests/unit
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Check the wheel is marked as typed
+        run: python -m zipfile -l dist/*.whl | grep -q 'usajobsapi/py.typed'
       - uses: ./.github/actions/python-post
 
   # Publish releases on changes to main
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'paddy74/python-usajobsapi'
+    needs: test
     name: Create a Release
     runs-on: ubuntu-latest
     permissions:
@@ -39,27 +62,58 @@ jobs:
     environment:
       name: pypi
       url: https://pypi.org/p/python-usajobsapi
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+      tag: ${{ steps.release.outputs.tag }}
 
     steps:
-      - uses: actions/checkout@v6
+      # semantic-release pushes with its own token, so the checkout keeps no credentials
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Python Semantic Release
         id: release
-        uses: python-semantic-release/python-semantic-release@v10
+        uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          build: false
+
+      # Build here rather than in the semantic-release container, which lacks the project's Python.
+      # Only uv is installed (no cache, no dependency sync) to keep this privileged job minimal.
+      - name: Install uv
+        if: steps.release.outputs.released == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Build sdist and wheel
+        if: steps.release.outputs.released == 'true'
+        run: uv build
 
       - name: Publish pkg to GitHub Releases
-        uses: python-semantic-release/publish-action@v10
+        uses: python-semantic-release/publish-action@99d4062dd393b5a7a62c5fe9ed78fb364b5674f2 # v10
         if: steps.release.outputs.released == 'true'
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          tag: ${{ steps.release.outputs.tag }}
 
       - name: Publish pkg to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         if: steps.release.outputs.released == 'true'
         with:
           packages-dir: dist
           skip-existing: true
+
+  # Redeploy the docs from the release tag: pushes made by the release job do not trigger workflows
+  docs:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yaml
+    with:
+      ref: ${{ needs.release.outputs.tag }}

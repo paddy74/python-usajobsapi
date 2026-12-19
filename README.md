@@ -8,10 +8,6 @@
 
 `python-usajobsapi` is a typed Python wrapper for the [USAJOBS REST API](https://developer.usajobs.gov/). The project provides a clean interface for discovering and querying job postings using Python.
 
-## Status
-
-This project is under active development and its API may change. Changes to the [USAJOBS REST API documentation](https://developer.usajobs.gov/) are monitored and incorporated on a best-effort basis. Feedback and ideas are appreciated.
-
 ## Overview
 
 The USAJOBS REST API exposes a large catalog of job opportunity announcements (JOAs) with a complex query surface. This project focuses on providing:
@@ -27,9 +23,10 @@ This package primarily aims to support searching and retrieval of active and pas
 
 Currently, the following endpoints are supported:
 
-- [Job Search API](https://developer.usajobs.gov/api-reference/get-api-search) (`/api/Search`)
-- [Historic JOA API](https://developer.usajobs.gov/api-reference/get-api-historicjoa) (`/api/HistoricJoa`)
-- Planned in [#6](https://github.com/paddy74/python-usajobsapi/issues/6) - [Announcement Text API](https://developer.usajobs.gov/api-reference/get-api-joa) (`/api/HistoricJoa/AnnouncementText`)
+- [Job Search API](https://developer.usajobs.gov/api-reference/get-api-search) (`/api/search`)
+- [Historic JOA API](https://developer.usajobs.gov/api-reference/get-api-historicjoa) (`/api/historicjoa`)
+- [Announcement Text API](https://developer.usajobs.gov/api-reference/get-api-announcementtext) (`/api/historicjoa/announcementtext`)
+- [Code List APIs](https://developer.usajobs.gov/api-reference/code-lists) (`/api/codelist/<name>`)
 
 ## Installation
 
@@ -48,15 +45,15 @@ uv add python-usajobsapi
 ### From source
 
 ```bash
-git clone https://github.com/your-username/python-usajobsapi.git
+git clone https://github.com/paddy74/python-usajobsapi.git
 cd python-usajobsapi
 pip install .
 ```
 
 ## Quickstart
 
-1. [Request USAJOBS API credentials](https://developer.usajobs.gov/APIRequest/Forms/DeveloperSignup) (Job Search API only).
-2. Instatiate the client (`USAJobsClient`) with your `User-Agent` (email) and API key.
+1. [Request USAJOBS API credentials](https://developer.usajobs.gov/apirequest/) (needed for the Job Search API only).
+2. Instantiate the client (`USAJobsClient`) with `auth_user` (the email registered for the key, sent as `User-Agent`) and `auth_key` (the API key).
 3. Perform a search:
 
 ```python
@@ -64,23 +61,52 @@ from usajobsapi import USAJobsClient
 
 client = USAJobsClient(auth_user="name@example.com", auth_key="YOUR_API_KEY")
 response = client.search_jobs(
-    keyword="data scientist", location_names=["Atlanta", "Georgia"]
+    keyword="data scientist", location_names=["Atlanta, Georgia"]
 )
 
 for job in response.jobs():
     print(job.details.position_title)
 ```
 
-### Pagination
+The client holds a `requests.Session`; call `client.close()` when done, or use it as a context manager (`with USAJobsClient(...) as client:`).
 
 ### Handling pagination
 
-Use streaming helpers to to iterate through multiple pages or individual result items without needing to worry about pagination:
+Use streaming helpers to iterate through multiple pages or individual result items without needing to worry about pagination:
 
 ```python
 for job in client.search_jobs_items(keyword="cybersecurity", results_per_page=100):
     if "Remote" in (job.details.locations_display or ""):
         print(job.details.position_title, job.details.organization_name)
+```
+
+### Endpoints without credentials
+
+The Historic JOA, Announcement Text and Code List APIs do not require credentials:
+
+```python
+import datetime as dt
+
+from usajobsapi import USAJobsClient
+from usajobsapi.endpoints import CodeListName
+
+client = USAJobsClient()
+
+# Archived announcements, following continuation tokens across pages
+for joa in client.historic_joa_items(
+    hiring_agency_codes="VALA",
+    start_position_open_date=dt.date(2020, 1, 1),
+    end_position_open_date=dt.date(2020, 1, 31),
+):
+    print(joa.usajobs_control_number, joa.position_title)
+
+# Long text fields (summary, duties, qualifications, ...) of one announcement
+for text in client.announcement_text_items(usajobs_control_numbers="778462400"):
+    print(text.summary)
+
+# Enabled values of a code list
+for value in client.codelist(CodeListName.HIRING_PATHS).values():
+    print(value.code, value.value)
 ```
 
 ### Command Line Interface
@@ -93,15 +119,16 @@ The first argument maps to a specific endpoint:
 | ------------------ | ----------------------------------------------------- |
 | `announcementtext` | Announcement Text `/api/historicjoa/announcementtext` |
 | `search`           | Job Search `/api/search`                              |
-| `historicjoa`      | Historic JOA `/api/historicjoa                        |
+| `historicjoa`      | Historic JOA `/api/historicjoa`                       |
+| `codelist`         | Code List `/api/codelist/<name>` (select with `-l`)   |
 
-Query parameters are supplied with `-d/--data` as a JSON object:
+Query parameters are supplied with `-d/--data` as a JSON object. Job Search credentials are read from the `USAJOBS_USER_AGENT` and `USAJOBS_API_KEY` environment variables, or given with `--user-agent` and `--auth-key`:
 
 ```bash
-usajobsapi search \
-  --user-agent "you@example.com" \
-  --auth-key "$USAJOBS_API_KEY" \
-  -d '{"keyword": "data scientist", "results_per_page": 5}'
+export USAJOBS_USER_AGENT="you@example.com" USAJOBS_API_KEY="..."
+usajobsapi search -d '{"keyword": "data scientist", "results_per_page": 5}'
+
+usajobsapi codelist -l hiringpaths --prettify
 ```
 
 ## Developer Guide
@@ -109,13 +136,14 @@ usajobsapi search \
 Set up a development environment with [`uv`](https://docs.astral.sh/uv/):
 
 ```bash
-uv sync --all-extras --all-groups
+uv sync --all-groups
+uv run prek install  # commit hooks, and Git rule checks on pushes to main and dev
 uv run pytest tests
 uv run ruff check
 uv run ruff format
 ```
 
-To run integration tests, create an `.env` file with values for `USAJOBS_USER_AGENT` and `USAJOBS_API_KEY`.
+Tests that call the live API are marked `live` and skipped by default. To run them, create an `.env` file with values for `USAJOBS_USER_AGENT` and `USAJOBS_API_KEY`, then run `uv run pytest -m live`.
 
 ```ini
 USAJOBS_USER_AGENT="email@example.com"
@@ -138,7 +166,7 @@ uv sync --group docs
 # Run the development server
 uv run mkdocs serve -f mkdocs/mkdocs.yaml
 # Build the static site
-uv run mkdocs build -f mkdocs/mkdocs.yaml
+uv run mkdocs build -f mkdocs/mkdocs.yaml --strict
 ```
 
 ## Contributing
@@ -159,12 +187,12 @@ The software design architecture prioritizes composability and strong typing, en
 
 - **Client session management**: `USAJobsClient` wraps a configurable `requests.Session` to reuse connections and centralize authentication headers.
 - **Declarative endpoints**: Each USAJOBS endpoint is expressed as a Pydantic model with nested `Params` and `Response` classes, providing validation, serialization helpers, and rich metadata for documentation.
-- **Pagination helpers**: Iterators (`search_jobs_pages` and `search_jobs_items`) encapsulate pagination logic and expose idiomatic Python iterators so users focus on data consumption, not page math.
+- **Pagination helpers**: Iterators (`search_jobs_pages`/`_items`, `historic_joa_pages`/`_items` and `announcement_text_pages`/`_items`) encapsulate pagination logic and expose idiomatic Python iterators so users focus on data consumption, not page math.
 - **Shared utilities**: Shared utilities handle API-specific normalization (e.g., date parsing, alias mapping) so endpoint models stay declarative and thin.
 
 ## License
 
-Distributed under the [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). See [LICENSE](LICENSE) for details.
+Distributed under the [GNU General Public License](https://www.gnu.org/licenses/gpl-3.0.en.html), version 3 or (at your option) any later version. See [LICENSE](https://github.com/paddy74/python-usajobsapi/blob/main/LICENSE) for details.
 
 ## Contact
 

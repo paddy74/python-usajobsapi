@@ -152,19 +152,21 @@ def test_response_next_token_when_paging_missing() -> None:
     assert response.next_token() is None
 
 
-def test_response_next_token_decodes_url_encoded_token() -> None:
-    """The API returns URL-encoded tokens; next_token must decode them to avoid double-encoding."""
+@pytest.mark.parametrize(
+    ("token", "decoded"),
+    [("abc%2Bdef%3D%3D", "abc+def=="), ("abc%2525def", "abc%25def")],
+)
+def test_continuation_token_is_decoded_once(token: str, decoded: str) -> None:
+    """The API's URL-encoded token is decoded exactly once on its way back, so it is not double-encoded or over-decoded."""
 
     response = HistoricJoaEndpoint.Response.model_validate(
-        {"paging": {"metadata": {"continuationToken": "abc%2Bdef%3D%3D"}}, "data": []}
+        {"paging": {"metadata": {"continuationToken": token}}, "data": []}
     )
 
-    assert response.next_token() == "abc+def=="
-    assert response.paging is not None
-    assert response.paging.metadata.continuation_token == "abc+def=="
+    assert response.next_token() == token
     assert HistoricJoaEndpoint.Params.model_validate(
         {"continuation_token": response.next_token()}
-    ).to_params() == {"continuationToken": "abc+def=="}
+    ).to_params() == {"continuationToken": decoded}
 
 
 def test_item_model_parses_live_api_key_spellings(historicjoa_response_payload) -> None:
@@ -206,3 +208,42 @@ def test_item_model_tolerates_unexpected_boolean_values(
     item = HistoricJoaEndpoint.Item.model_validate(payload)
 
     assert item.telework_eligible is None
+
+
+def test_item_model_treats_null_collections_as_empty(
+    historicjoa_response_payload,
+) -> None:
+    """`null` collection fields, as the live API can return, parse as empty lists."""
+
+    payload = dict(historicjoa_response_payload["data"][0])
+    for camel in ("hiringPaths", "jobCategories", "positionLocations"):
+        payload.pop(camel)
+        payload[camel.lower()] = None
+
+    item = HistoricJoaEndpoint.Item.model_validate(payload)
+
+    assert item.hiring_paths == []
+    assert item.job_categories == []
+    assert item.position_locations == []
+
+
+def test_params_accept_api_parameter_names() -> None:
+    """Parameters can be given by their API names as well as field names."""
+
+    params = HistoricJoaEndpoint.Params.model_validate(
+        {"HiringAgencyCodes": "VALA", "StartPositionOpenDate": "2020-01-01"}
+    )
+
+    assert params.hiring_agency_codes == "VALA"
+    assert params.to_params() == {
+        "HiringAgencyCodes": "VALA",
+        "StartPositionOpenDate": "2020-01-01",
+    }
+
+
+def test_params_accept_integer_control_number() -> None:
+    """A control number may be passed as an integer, as the API returns it."""
+
+    params = HistoricJoaEndpoint.Params(usajobs_control_numbers=314527500)
+
+    assert params.to_params() == {"USAJOBSControlNumbers": "314527500"}

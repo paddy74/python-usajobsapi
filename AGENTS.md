@@ -74,7 +74,7 @@ This project is an open-source (GPL3) Python package named `python-usajobsapi`.
   - Use `tests/unit/` for unit tests
   - Use `tests/integration/` for integration tests
   - Use `tests/functional/` for functional tests
-- From the package root you can call `pytest tests`
+- From the package root you can call `pytest tests`; live API tests are marked `live` and need `-m live`
 - Commits must past all existing tests before it can be merged
 - Fix any test or type errors
 - Run `ruff check` and `ruff format` to ensure linting and formatting standards are passed
@@ -117,7 +117,7 @@ This project is an open-source (GPL3) Python package named `python-usajobsapi`.
 - Never use a fast-forward or rebase merge. Every merge leaves its own commit, so it can be traced and rolled back.
 - A merge commit's message is `merge(<scope>): <description> (#N)`, for example `merge: promote dev to main (#57)` or `merge: back-merge main into dev`. The scope is optional and names a codebase area, never a commit type. Omit ` (#N)` when there is no hosted pull request. `merge` is non-releasing and is used only on merge commits.
 - A merge commit into `main` or an integration branch contains no conflict resolution: `git show --cc <sha>` shows no diff. The exception is a back-merge into an integration branch, which resolves its conflicts in the merge commit itself. Resolve other conflicts on the task branch by rebasing it.
-- Back-merge `main` into every integration branch after a hotfix, and into the other integration branches after a promotion. Before cutting a task branch, check whether `main` has such a commit that the integration branch lacks, and back-merge first. The user or the orchestrator does this, as integration work.
+- Back-merge `main` into an integration branch whenever `main` has commits it lacks: `git fetch -q origin main && git rev-list --count <integration>..origin/main` prints more than 0. Check before cutting a task branch and before preparing a promotion. The user or the orchestrator does this, as integration work.
 
 ### Review and merging
 - Squash-merge a task branch after the integration checks pass on the rebased branch and an independent reviewer sub-agent reports no blocking findings. This includes the orchestrator's own task branches. If no reviewer sub-agent is available, ask the user.
