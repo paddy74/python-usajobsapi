@@ -1,0 +1,49 @@
+name: Git rules
+
+# Enforces the commit and merge rules in AGENTS.md (see scripts/git_rules.py)
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: ["main", "dev", "dev/*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check commits
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the pull request title and commits
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bot=()
+          if [[ "$AUTHOR" == *"[bot]" ]]; then bot=(--bot); fi
+          status=0
+          python3 scripts/git_rules.py title "$TITLE" "${bot[@]}" || status=1
+          python3 scripts/git_rules.py commits "$BASE" "$HEAD" || status=1
+          exit "$status"
+
+      - name: Check the pushed commits
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          # Merges into main must not resolve conflicts; back-merges into dev may
+          args=()
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then args=(--no-conflicts); fi
+          python3 scripts/git_rules.py commits "$BEFORE" "$AFTER" "${args[@]}"
