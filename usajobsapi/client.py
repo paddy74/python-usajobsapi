@@ -184,7 +184,12 @@ class USAJobsClient:
 
         # Send the request
         resp = self._session.request(
-            method, url, params=params, headers=headers, timeout=self.timeout
+            method,
+            url,
+            params=params,
+            headers=headers,
+            timeout=self.timeout,
+            verify=self.ssl_verify,
         )
         resp.raise_for_status()
         return resp

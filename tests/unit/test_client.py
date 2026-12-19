@@ -363,7 +363,7 @@ def test_historic_joa_does_not_require_credentials(
         def json(self) -> dict[str, object]:
             return historicjoa_response_payload
 
-    def fake_request(method, url, params=None, headers=None, timeout=None):
+    def fake_request(method, url, params=None, headers=None, **kwargs):
         sent["headers"] = headers
         return FakeResponse()
 
@@ -522,7 +522,7 @@ def test_unauthenticated_endpoints_never_send_credentials(
         def json(self) -> dict[str, object]:
             return {}
 
-    def fake_request(method, url, params=None, headers=None, timeout=None):
+    def fake_request(method, url, params=None, headers=None, **kwargs):
         sent["headers"] = headers
         return FakeResponse()
 
@@ -656,3 +656,27 @@ def test_search_jobs_pages_rejects_start_past_limit(
 
     with pytest.raises(ValueError, match="past the Job Search API's limit"):
         next(USAJobsClient().search_jobs_pages(page=21, results_per_page=500))
+
+
+@pytest.mark.parametrize("ssl_verify", [True, False])
+def test_request_passes_ssl_verify(
+    monkeypatch: pytest.MonkeyPatch, ssl_verify: bool
+) -> None:
+    """The client's `ssl_verify` setting reaches the HTTP request."""
+
+    client = USAJobsClient(ssl_verify=ssl_verify)
+    sent: dict[str, object] = {}
+
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+    def fake_request(method, url, **kwargs):
+        sent.update(kwargs)
+        return FakeResponse()
+
+    monkeypatch.setattr(client._session, "request", fake_request)
+
+    client._request("GET", "/api/codelist/hiringpaths", params={}, add_auth=False)
+
+    assert sent["verify"] is ssl_verify
