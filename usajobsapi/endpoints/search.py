@@ -13,7 +13,7 @@ the payload returned from the API.
 
 import datetime as dt
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, ClassVar
 
 from pydantic import (
     AfterValidator,
@@ -28,12 +28,21 @@ from pydantic import (
     model_validator,
 )
 
-from usajobsapi.endpoints._validators import isvalid_pay_grade
 from usajobsapi.utils import (
     _dump_by_alias,
     _normalize_date,
     _normalize_response_bool,
 )
+
+
+def _validate_pay_grade(value: str | None) -> str | None:
+    """Validate a GS pay grade and normalize it to two digits (e.g. `"7"` -> `"07"`)."""
+    if value is None:
+        return None
+    if value.isdigit() and 1 <= int(value) <= 15:
+        return f"{int(value):02d}"
+    raise ValueError(f"{value} must be a GS pay grade (01-15)")
+
 
 # Enums for query-params
 # ---
@@ -206,8 +215,7 @@ class SearchEndpoint(BaseModel):
     Declarative wrapper around the [Job Search API](https://developer.usajobs.gov/api-reference/get-api-search).
     """
 
-    METHOD: str = "GET"
-    PATH: str = "/api/search"
+    PATH: ClassVar[str] = "/api/search"
 
     class Params(BaseModel):
         """Declarative definition of the endpoint's query parameters.
@@ -272,7 +280,7 @@ class SearchEndpoint(BaseModel):
             gt=0,
         )
 
-        pay_grade_high: Annotated[str | None, AfterValidator(isvalid_pay_grade)] = (
+        pay_grade_high: Annotated[str | None, AfterValidator(_validate_pay_grade)] = (
             Field(
                 default=None,
                 validation_alias=AliasChoices("pay_grade_high", "PayGradeHigh"),
@@ -291,15 +299,17 @@ class SearchEndpoint(BaseModel):
                 examples=["https://data.usajobs.gov/api/Search?PayGradeHigh=07"],
             )
         )
-        pay_grade_low: Annotated[str | None, AfterValidator(isvalid_pay_grade)] = Field(
-            default=None,
-            validation_alias=AliasChoices("pay_grade_low", "PayGradeLow"),
-            serialization_alias="PayGradeLow",
-            description="Issues search to find hits with the minimum pay grade specified. Must be 01 through 15. This is the beginning grade for the job. See PayGradeHigh for more information.",
-            examples=[
-                "https://data.usajobs.gov/api/Search?PayGradeLow=04",
-                "https://data.usajobs.gov/api/Search?PayGradeLow=07&PayGradeHigh=09",
-            ],
+        pay_grade_low: Annotated[str | None, AfterValidator(_validate_pay_grade)] = (
+            Field(
+                default=None,
+                validation_alias=AliasChoices("pay_grade_low", "PayGradeLow"),
+                serialization_alias="PayGradeLow",
+                description="Issues search to find hits with the minimum pay grade specified. Must be 01 through 15. This is the beginning grade for the job. See PayGradeHigh for more information.",
+                examples=[
+                    "https://data.usajobs.gov/api/Search?PayGradeLow=04",
+                    "https://data.usajobs.gov/api/Search?PayGradeLow=07&PayGradeHigh=09",
+                ],
+            )
         )
 
         job_category_codes: list[str] = Field(
@@ -1072,10 +1082,9 @@ class SearchEndpoint(BaseModel):
         def summary(self) -> str | None:
             """Helper method returning the most descriptive summary for the job."""
 
-            if self.user_area and self.user_area.details:
-                details = self.user_area.details
-                if self.user_area.details and details.job_summary:
-                    return details.job_summary
+            details = self.user_area.details if self.user_area else None
+            if details and details.job_summary:
+                return details.job_summary
             return self.qualification_summary
 
     class JOAItem(BaseModel):

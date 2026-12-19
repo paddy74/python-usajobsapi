@@ -185,8 +185,8 @@ def test_client_codelist_sends_unauthenticated_request(
 
     calls: list[tuple[Any, ...]] = []
 
-    def fake_request(self, method, path, params, add_auth=False):
-        calls.append((method, path, params, add_auth))
+    def fake_request(self, path, params, add_auth=False):
+        calls.append((path, params, add_auth))
         return _FakeResponse(_HIRING_PATHS_PAYLOAD)
 
     monkeypatch.setattr(USAJobsClient, "_request", fake_request)
@@ -194,7 +194,7 @@ def test_client_codelist_sends_unauthenticated_request(
     resp = USAJobsClient().codelist("hiringpaths", last_modified="2017-01-01")
 
     assert calls == [
-        ("GET", "/api/codelist/hiringpaths", {"lastmodified": "2017-01-01"}, False)
+        ("/api/codelist/hiringpaths", {"lastmodified": "2017-01-01"}, False)
     ]
     assert resp.values()[0].code == "DISABILITY"
 

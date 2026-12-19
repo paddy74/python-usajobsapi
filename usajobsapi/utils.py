@@ -5,11 +5,8 @@ Shared helpers keep endpoint payloads consistent and ergonomic. These utilities 
 """
 
 import datetime as dt
-from enum import Enum
-from pathlib import Path
 from typing import Any
 
-import pydantic
 from pydantic import BaseModel
 
 
@@ -32,11 +29,12 @@ def _normalize_date(value: None | dt.datetime | dt.date | str) -> dt.date | None
     raise TypeError(msg)
 
 
-def _normalize_yn_bool(value: None | bool | str) -> bool | None:
-    """Normalize `"Y"`/`"N"` to `bool`."""
+def _normalize_response_bool(value: Any) -> bool | None:
+    """Leniently normalize a boolean-like response value (`"Y"`/`"N"`, `"True"`/`"False"`, `bool`).
 
-    if value is None:
-        return None
+    Blank or unrecognized values become `None` so that one unexpected value never fails parsing of a whole response.
+    """
+
     if isinstance(value, bool):
         return value
     if isinstance(value, str):
@@ -45,55 +43,21 @@ def _normalize_yn_bool(value: None | bool | str) -> bool | None:
             return True
         if normalized in {"N", "NO", "FALSE", "0"}:
             return False
-        raise ValueError("Value must be a Y/YES/TRUE/1 or N/NO/FALSE/0 string")
-    raise TypeError("Expected value type of bool or Y/N string")
-
-
-def _normalize_response_bool(value: None | bool | str) -> bool | None:
-    """Leniently normalize a boolean-like response value.
-
-    Blank or unrecognized values become `None` so that one unexpected value never fails parsing of a whole response.
-    """
-
-    if isinstance(value, str) and not value.strip():
-        return None
-    try:
-        return _normalize_yn_bool(value)
-    except TypeError, ValueError:
-        return None
+    return None
 
 
 def _normalize_param(value: Any) -> str | None:
-    """Normalize query parameters to the format expected by USAJOBS.
+    """Format a JSON-mode dumped value as a USAJOBS query parameter.
 
-    :param value: Query parameter to normalize
-    :type value: Any
-    :return: Query parameter normalized for the USAJOBS REST API.
-    :rtype: str | None
+    Booleans become `"True"`/`"False"`, lists are joined with `;` (an empty list is omitted), and other values are
+    stringified.
     """
     if value is None:
-        # None -> omit
         return None
     if isinstance(value, bool):
-        # bools -> 'True'/'False'
         return "True" if value else "False"
-    if isinstance(value, Enum):
-        # enums -> use the serialized value
-        return str(value.value)
     if isinstance(value, list):
-        # lists -> ';'
-        if not value:
-            return None
-        normalized_items = []
-        for item in value:
-            if isinstance(item, bool):
-                normalized_items.append("True" if item else "False")
-            elif isinstance(item, Enum):
-                normalized_items.append(str(item.value))
-            else:
-                normalized_items.append(str(item))
-        return ";".join(normalized_items)
-    # Everything else as a string
+        return ";".join(map(str, value)) or None
     return str(value)
 
 
@@ -115,27 +79,3 @@ def _dump_by_alias(model: BaseModel) -> dict[str, str]:
         if norm_val:
             out[k] = norm_val
     return out
-
-
-def _is_inrange(n: int | float, lower: int | float, upper: int | float):
-    """A simple utility function that checks a given value is within the given closed interval.
-
-    A closed interval [a, b] represents the set of all real numbers greater or equal to a and less or equal to b.
-
-    :param n: Value to check
-    :type n: int
-    :param lower: Lower bound of the interval
-    :type lower: int
-    :param upper: Upper bound of the interval
-    :type upper: int
-    :return: `True` if the value falls inside the closed interval `[lower, upper]`
-    :rtype: bool
-    """
-    return n >= lower and n <= upper
-
-
-# Warnings point past these frames, at the caller's own code
-_WARNING_SKIP_PREFIXES = (
-    str(Path(__file__).parent),
-    str(Path(pydantic.__file__).parent),
-)

@@ -342,7 +342,7 @@ def test_search_jobs_requires_credentials(
     def fail_request(*_, **__):
         raise AssertionError("no request should be sent")
 
-    monkeypatch.setattr(client._session, "request", fail_request)
+    monkeypatch.setattr(client._session, "get", fail_request)
 
     with pytest.raises(ValueError, match="requires authentication"):
         client.search_jobs(keyword="engineer")
@@ -363,11 +363,11 @@ def test_historic_joa_does_not_require_credentials(
         def json(self) -> dict[str, object]:
             return historicjoa_response_payload
 
-    def fake_request(method, url, params=None, headers=None, **kwargs):
+    def fake_request(url, params=None, headers=None, **kwargs):
         sent["headers"] = headers
         return FakeResponse()
 
-    monkeypatch.setattr(client._session, "request", fake_request)
+    monkeypatch.setattr(client._session, "get", fake_request)
 
     response = client.historic_joa(hiring_agency_codes="NASA")
 
@@ -423,8 +423,8 @@ def test_announcement_text_sends_unauthenticated_request(
 
     calls: list[tuple] = []
 
-    def fake_request(self, method, path, params, add_auth=False):
-        calls.append((method, path, params, add_auth))
+    def fake_request(self, path, params, add_auth=False):
+        calls.append((path, params, add_auth))
         return _FakeResponse(make_announcementtext_response_payload())
 
     monkeypatch.setattr(USAJobsClient, "_request", fake_request)
@@ -433,7 +433,6 @@ def test_announcement_text_sends_unauthenticated_request(
 
     assert calls == [
         (
-            "GET",
             "/api/historicjoa/announcementtext",
             {"USAJOBSControlNumbers": "778462400"},
             False,
@@ -522,11 +521,11 @@ def test_unauthenticated_endpoints_never_send_credentials(
         def json(self) -> dict[str, object]:
             return {}
 
-    def fake_request(method, url, params=None, headers=None, **kwargs):
+    def fake_request(url, params=None, headers=None, **kwargs):
         sent["headers"] = headers
         return FakeResponse()
 
-    monkeypatch.setattr(client._session, "request", fake_request)
+    monkeypatch.setattr(client._session, "get", fake_request)
 
     getattr(client, method)(*args, **kwargs)
 
@@ -671,12 +670,28 @@ def test_request_passes_ssl_verify(
         def raise_for_status(self) -> None:
             return None
 
-    def fake_request(method, url, **kwargs):
+    def fake_request(url, **kwargs):
         sent.update(kwargs)
         return FakeResponse()
 
-    monkeypatch.setattr(client._session, "request", fake_request)
+    monkeypatch.setattr(client._session, "get", fake_request)
 
-    client._request("GET", "/api/codelist/hiringpaths", params={}, add_auth=False)
+    client._request("/api/codelist/hiringpaths", params={}, add_auth=False)
 
     assert sent["verify"] is ssl_verify
+
+
+def test_client_context_manager_closes_session() -> None:
+    """Leaving a `with` block closes the client's HTTP session."""
+
+    class FakeSession:
+        closed = False
+
+        def close(self) -> None:
+            self.closed = True
+
+    session = FakeSession()
+    with USAJobsClient(session=session) as client:  # pyright: ignore[reportArgumentType]
+        assert isinstance(client, USAJobsClient)
+
+    assert session.closed

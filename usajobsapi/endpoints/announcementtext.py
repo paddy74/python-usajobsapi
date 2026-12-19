@@ -9,6 +9,7 @@ Bulk-retrieve the long text fields (summary, duties, qualifications, how to appl
 """
 
 import datetime as dt
+from typing import ClassVar
 
 from pydantic import AliasChoices, BaseModel, Field, field_validator
 
@@ -20,8 +21,7 @@ class AnnouncementTextEndpoint(BaseModel):
     Declarative wrapper around the [Announcement Text API](https://developer.usajobs.gov/api-reference/get-api-announcementtext).
     """
 
-    METHOD: str = "GET"
-    PATH: str = "/api/historicjoa/announcementtext"
+    PATH: ClassVar[str] = "/api/historicjoa/announcementtext"
 
     class Params(HistoricJoaEndpoint.Params):
         """Declarative definition of the endpoint's query parameters.
@@ -105,17 +105,7 @@ class AnnouncementTextEndpoint(BaseModel):
 
             return [] if value is None else value
 
-    class Response(BaseModel):
-        """Declarative definition of the endpoint's response object."""
+    class Response(HistoricJoaEndpoint.Response):
+        """Declarative definition of the endpoint's response object, paged like Historic JOA."""
 
-        paging: HistoricJoaEndpoint.Paging | None = None
-        data: list[AnnouncementTextEndpoint.Item] = Field(default_factory=list)
-
-        def next_token(self) -> str | None:
-            """Return the continuation token for requesting the next page."""
-
-            return (
-                self.paging.metadata.continuation_token
-                if self.paging and self.paging.metadata
-                else None
-            )
+        data: list[AnnouncementTextEndpoint.Item] = Field(default_factory=list)  # pyright: ignore[reportIncompatibleVariableOverride]

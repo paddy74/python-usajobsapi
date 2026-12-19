@@ -8,8 +8,8 @@ To execute a query, pair the [`USAJobsClient`][usajobsapi.client.USAJobsClient] 
 
 import warnings
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any, Protocol
-from urllib.parse import urlparse
 
 import requests
 
@@ -20,7 +20,9 @@ from usajobsapi.endpoints import (
     HistoricJoaEndpoint,
     SearchEndpoint,
 )
-from usajobsapi.utils import _WARNING_SKIP_PREFIXES
+
+# Warnings point past this package's frames, at the caller's own code
+_WARNING_SKIP_PREFIXES = (str(Path(__file__).parent),)
 
 # The Job Search API returns at most this many results for one query, and reports at most this many as its total
 SEARCH_RESULT_LIMIT = 10_000
@@ -130,7 +132,6 @@ class USAJobsClient:
 
         # Headers used for the Job Search API
         self.headers = {
-            "Host": urlparse(self._url).hostname,
             "User-Agent": auth_user,
             "Authorization-Key": auth_key,
         }
@@ -151,13 +152,23 @@ class USAJobsClient:
             return path
         return f"{self._url}{path}"
 
-    def _request(
-        self, method: str, path: str, params: dict[str, str], add_auth: bool = False
-    ) -> requests.Response:
-        """Helper method for sending HTTP requests.
+    def __enter__(self) -> USAJobsClient:
+        """Use the client as a context manager that closes its session on exit."""
+        return self
 
-        :param method: HTTP method
-        :type method: str
+    def __exit__(self, *exc_info: object) -> None:
+        """Close the session on leaving the `with` block."""
+        self.close()
+
+    def close(self) -> None:
+        """Close the underlying HTTP session and its pooled connections."""
+        self._session.close()
+
+    def _request(
+        self, path: str, params: dict[str, str], add_auth: bool = False
+    ) -> requests.Response:
+        """Send a GET request, the only method the USAJOBS REST API uses.
+
         :param path: Request URL
         :type path: str
         :param params: Request query parameters
@@ -183,8 +194,7 @@ class USAJobsClient:
         )
 
         # Send the request
-        resp = self._session.request(
-            method,
+        resp = self._session.get(
             url,
             params=params,
             headers=headers,
@@ -204,8 +214,7 @@ class USAJobsClient:
         """
         params = AnnouncementTextEndpoint.Params(**kwargs)
         resp = self._request(
-            AnnouncementTextEndpoint.model_fields["METHOD"].default,
-            AnnouncementTextEndpoint.model_fields["PATH"].default,
+            AnnouncementTextEndpoint.PATH,
             params.to_params(),
         )
         return AnnouncementTextEndpoint.Response.model_validate(resp.json())
@@ -254,7 +263,6 @@ class USAJobsClient:
         path = CodeListEndpoint.path_for(name)
         params = CodeListEndpoint.Params(**kwargs)
         resp = self._request(
-            CodeListEndpoint.model_fields["METHOD"].default,
             path,
             params.to_params(),
         )
@@ -270,8 +278,7 @@ class USAJobsClient:
         """
         params = SearchEndpoint.Params(**kwargs)
         resp = self._request(
-            SearchEndpoint.model_fields["METHOD"].default,
-            SearchEndpoint.model_fields["PATH"].default,
+            SearchEndpoint.PATH,
             params.to_params(),
             add_auth=True,
         )
@@ -374,8 +381,7 @@ class USAJobsClient:
         """
         params = HistoricJoaEndpoint.Params(**kwargs)
         resp = self._request(
-            HistoricJoaEndpoint.model_fields["METHOD"].default,
-            HistoricJoaEndpoint.model_fields["PATH"].default,
+            HistoricJoaEndpoint.PATH,
             params.to_params(),
         )
         return HistoricJoaEndpoint.Response.model_validate(resp.json())

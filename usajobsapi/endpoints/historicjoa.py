@@ -9,6 +9,7 @@ Access archived job opportunity announcements with date filters, control numbers
 """
 
 import datetime as dt
+from typing import ClassVar
 from urllib.parse import unquote
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
@@ -21,8 +22,7 @@ class HistoricJoaEndpoint(BaseModel):
     Declarative wrapper around the [Historic JOAs API](https://developer.usajobs.gov/api-reference/get-api-historicjoa).
     """
 
-    METHOD: str = "GET"
-    PATH: str = "/api/historicjoa"
+    PATH: ClassVar[str] = "/api/historicjoa"
 
     class Params(BaseModel):
         """Declarative definition of the endpoint's query parameters.

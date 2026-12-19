@@ -10,6 +10,7 @@ Retrieve the reference values (codes) used by the other USAJOBS APIs, such as ag
 
 import datetime as dt
 from enum import StrEnum
+from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -67,8 +68,7 @@ class CodeListEndpoint(BaseModel):
     Declarative wrapper around the [Code List API](https://developer.usajobs.gov/api-reference/code-lists).
     """
 
-    METHOD: str = "GET"
-    PATH: str = "/api/codelist/"
+    PATH: ClassVar[str] = "/api/codelist/"
 
     @staticmethod
     def path_for(name: CodeListName | str) -> str:
@@ -84,7 +84,7 @@ class CodeListEndpoint(BaseModel):
             raise ValueError(
                 f"Unknown code list '{name}'. Expected one of: {', '.join(CodeListName)}"
             ) from exc
-        return f"{CodeListEndpoint.model_fields['PATH'].default}{member.value}"
+        return f"{CodeListEndpoint.PATH}{member.value}"
 
     class Params(BaseModel):
         """Declarative definition of the endpoint's query parameters."""
